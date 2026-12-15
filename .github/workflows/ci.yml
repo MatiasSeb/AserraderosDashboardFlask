@@ -59,3 +59,30 @@ jobs:
         run: python -c "from index import app; print('ok')"
       - name: Migrar de nuevo no rompe nada
         run: flask --app index db upgrade
+
+  datafaker:
+    # Llena la base del aserradero con flask-db-datafaker y datafaker/plan.toml.
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: flask-app/requirements*.txt
+      - run: pip install -r flask-app/requirements.txt flask-db-datafaker
+      - run: scripts/llenar_planta.sh
+      - name: Revisar los datos
+        working-directory: flask-app
+        run: |
+          python - <<'PY'
+          import sqlite3
+          con = sqlite3.connect("instance/planta.db")
+          esperado = {"lineas": 3, "maquinas": 12, "lecturas": 5000, "produccion": 600, "alarmas": 40}
+          for tabla, filas in esperado.items():
+              n = con.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]
+              assert n == filas, (tabla, n)
+              print(tabla, n)
+          PY

@@ -56,7 +56,7 @@ def test_url_builder_escapes_password(app):
 
 
 def test_data_page_lists_tables(admin_client, app, tmp_path, monkeypatch):
-    plant = tmp_path / "planta.db"
+    plant = tmp_path / "externa.db"
     with sqlite3.connect(plant) as con:
         con.execute("CREATE TABLE lecturas (id INTEGER PRIMARY KEY, rpm REAL)")
         con.execute("CREATE TABLE maquinas (id INTEGER PRIMARY KEY, nombre TEXT)")

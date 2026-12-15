@@ -1,6 +1,7 @@
 """Configuración de la app a partir de variables de entorno."""
 import os
 import secrets
+import sys
 from urllib.parse import quote_plus
 
 
@@ -29,10 +30,21 @@ def database_url(instance_path: str) -> str:
     return "sqlite:///" + os.path.join(instance_path, "aserraderos.db")
 
 
+def planta_url(instance_path: str) -> str:
+    """URL de la base con los datos del aserradero (la que llena datafaker)."""
+    url = os.getenv("PLANTA_DATABASE_URL", "").strip()
+    if url:
+        if url.startswith("mysql://"):
+            url = "mysql+pymysql://" + url[len("mysql://"):]
+        return url
+    os.makedirs(instance_path, exist_ok=True)
+    return "sqlite:///" + os.path.join(instance_path, "planta.db")
+
+
 def secret_key() -> str:
     key = os.getenv("SECRET_KEY", "").strip()
     if key:
         return key
     # Sirve para desarrollo, pero las sesiones se pierden al reiniciar.
-    print("Aviso: SECRET_KEY no está definida; se usa una clave temporal.")
+    print("Aviso: SECRET_KEY no está definida; se usa una clave temporal.", file=sys.stderr)
     return secrets.token_hex(32)

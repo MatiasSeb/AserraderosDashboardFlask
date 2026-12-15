@@ -13,7 +13,7 @@ from config.extensions import db  # noqa: E402
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    for var in ("DATABASE_URL", "DB_HOSTNAME", "SECRET_KEY"):
+    for var in ("DATABASE_URL", "PLANTA_DATABASE_URL", "DB_HOSTNAME", "SECRET_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("SECRET_KEY", "test")
     app = create_app(
@@ -21,6 +21,7 @@ def app(tmp_path, monkeypatch):
             "TESTING": True,
             "WTF_CSRF_ENABLED": False,
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'test.db'}",
+            "SQLALCHEMY_BINDS": {"planta": f"sqlite:///{tmp_path / 'planta.db'}"},
         }
     )
     yield app
