@@ -98,7 +98,8 @@ def admin_config_data():
                 tables = getSelectedDatabase(uriDatabaseBuilder(selected, dbform.db_pwd.data))
             except SQLAlchemyError as exc:
                 # El mensaje del driver no incluye la contraseña.
-                flash(f"No se pudo conectar: {exc.__class__.__name__}: {getattr(exc, "orig", None) or exc}", "danger")
+                detail = getattr(exc, "orig", None) or exc
+                flash(f"No se pudo conectar: {exc.__class__.__name__}: {detail}", "danger")
             else:
                 GlobalSettings.set("active_conn", str(selected._id))
                 if tables:
