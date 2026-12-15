@@ -7,7 +7,7 @@ from flask_migrate import Migrate, upgrade
 from flask_socketio import SocketIO
 
 from config.extensions import db, login_manager
-from config.settings import database_url, secret_key
+from config.settings import database_url, planta_url, secret_key
 
 bcrypt = Bcrypt()
 socketio = SocketIO()
@@ -24,6 +24,7 @@ def create_app(test_config=None):
     app.config.from_mapping(
         SECRET_KEY=secret_key(),
         SQLALCHEMY_DATABASE_URI=database_url(app.instance_path),
+        SQLALCHEMY_BINDS={"planta": planta_url(app.instance_path)},
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
         AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") != "0",
     )
@@ -35,6 +36,7 @@ def create_app(test_config=None):
     login_manager.init_app(app)
     socketio.init_app(app)
     import models  # noqa: F401  registra los modelos para las migraciones
+    import planta.models  # noqa: F401  tablas del aserradero (bind "planta")
     migrate.init_app(app, db, directory=MIGRATIONS_DIR)
 
     login_manager.session_protection = "strong"
@@ -48,10 +50,17 @@ def create_app(test_config=None):
     app.register_blueprint(userRoutes)
     app.register_blueprint(databaseRoutes)
 
+    from planta.cli import planta_cli
+
+    app.register_blueprint(planta_cli)
+
     if app.config["AUTO_MIGRATE"]:
         with app.app_context():
             upgrade(directory=MIGRATIONS_DIR)
             seed_defaults()
+            # Las tablas del aserradero no llevan migraciones: datafaker solo
+            # necesita que existan.
+            db.create_all(bind_key="planta")
 
     return app
 

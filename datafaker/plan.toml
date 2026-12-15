@@ -1,0 +1,140 @@
+# Plan de flask-db-datafaker para la base del aserradero.
+# Úsalo con --plan, por ejemplo:
+#   datafaker fill lecturas --plan datafaker/plan.toml
+# o cárgalo en la página de cada tabla de la web de datafaker.
+# Llena en este orden para que las llaves foráneas tengan a qué apuntar:
+#   lineas -> maquinas -> lecturas, produccion, alarmas
+# Las columnas que no aparecen quedan con la sugerencia de datafaker.
+
+locale = "es_CL"
+seed = 42
+
+[tables.lineas]
+rows = 3
+
+[tables.lineas.columns.nombre]
+strategy = "pattern"
+pattern = "Línea ?"
+
+[tables.lineas.columns.area]
+strategy = "choice"
+values = "Aserrío,Reaserrío,Elaboración"
+
+[tables.maquinas]
+rows = 12
+
+[tables.maquinas.columns.nombre]
+strategy = "pattern"
+pattern = "Máquina ##"
+
+[tables.maquinas.columns.tipo]
+strategy = "choice"
+values = "descortezadora,sierra_huincha,sierra_huincha,canteadora,despuntadora,cepilladora"
+
+[tables.maquinas.columns.potencia_kw]
+strategy = "float_range"
+min = 15
+max = 250
+decimals = 1
+
+[tables.maquinas.columns.activa]
+strategy = "boolean"
+true_pct = 90
+
+# Variables del PLC. Una fila cada 5 segundos terminando ahora; con 12
+# máquinas, cada una queda con una muestra por minuto, más o menos.
+[tables.lecturas]
+rows = 5000
+
+[tables.lecturas.columns.registrado_en]
+strategy = "timeseries"
+interval = 5
+
+[tables.lecturas.columns.rpm]
+strategy = "walk"
+min = 600
+max = 1200
+step = 15
+decimals = 0
+
+[tables.lecturas.columns.temperatura_c]
+strategy = "walk"
+min = 25
+max = 85
+step = 0.6
+decimals = 1
+
+[tables.lecturas.columns.vibracion_mm_s]
+strategy = "walk"
+min = 0.5
+max = 9
+step = 0.15
+decimals = 2
+
+[tables.lecturas.columns.corriente_a]
+strategy = "walk"
+min = 10
+max = 45
+step = 0.5
+decimals = 1
+
+[tables.lecturas.columns.velocidad_corte_m_min]
+strategy = "walk"
+min = 20
+max = 110
+step = 2
+decimals = 1
+
+# Repetir un valor le da más peso.
+[tables.lecturas.columns.estado]
+strategy = "choice"
+values = "operando,operando,operando,operando,operando,operando,operando,detenida,mantencion,alarma"
+
+# Producción cada 15 minutos.
+[tables.produccion]
+rows = 600
+
+[tables.produccion.columns.registrado_en]
+strategy = "timeseries"
+interval = 900
+
+[tables.produccion.columns.troncos]
+strategy = "int_range"
+min = 5
+max = 60
+
+[tables.produccion.columns.volumen_m3]
+strategy = "float_range"
+min = 2
+max = 25
+decimals = 2
+
+[tables.produccion.columns.rechazo_pct]
+strategy = "walk"
+min = 0.5
+max = 8
+step = 0.3
+decimals = 1
+
+[tables.alarmas]
+rows = 40
+
+[tables.alarmas.columns.registrado_en]
+strategy = "recent"
+days = 7
+
+[tables.alarmas.columns.codigo]
+strategy = "pattern"
+pattern = "AL-###"
+
+[tables.alarmas.columns.severidad]
+strategy = "choice"
+values = "baja,baja,baja,media,media,alta"
+
+[tables.alarmas.columns.mensaje]
+strategy = "choice"
+values = "Temperatura de rodamiento sobre el límite,Vibración alta en el volante,Hoja de sierra desalineada,Atasco en la cinta de alimentación,Presión hidráulica baja,Sobrecorriente en el motor principal,Parada de emergencia activada"
+
+[tables.alarmas.columns.resuelta]
+strategy = "boolean"
+true_pct = 70

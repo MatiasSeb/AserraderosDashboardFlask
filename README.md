@@ -29,6 +29,20 @@ Sin `DATABASE_URL`, la app guarda usuarios y conexiones en SQLite (`flask-app/in
 
 La primera vez que entras te pide crear el administrador.
 
+## Datos del aserradero con flask-db-datafaker
+
+El dashboard lee una base aparte con los datos de la planta: `lineas`, `maquinas`, `lecturas` (variables del PLC: rpm, temperatura, vibración, corriente, velocidad de corte y estado), `produccion` y `alarmas`. Sale de `PLANTA_DATABASE_URL` o, sin nada, de `flask-app/instance/planta.db`. La app crea esas tablas al arrancar, o puedes crearlas con `flask --app index planta init`.
+
+[flask-db-datafaker](https://github.com/MatiasSeb/flask-db-datafaker) las llena con datos realistas usando el plan de `datafaker/plan.toml`:
+
+```sh
+pipx install flask-db-datafaker          # una vez
+scripts/llenar_planta.sh                 # en Windows: .\scripts\llenar_planta.ps1
+scripts/llenar_planta.sh --stream        # y después sigue mandando lecturas cada 5 s
+```
+
+El plan deja 3 líneas, 12 máquinas, 5.000 lecturas (una cada 5 s terminando ahora), 600 registros de producción (cada 15 min) y 40 alarmas de la última semana, siempre iguales gracias a la semilla. También puedes abrir la web de datafaker (`datafaker`), conectarte a la misma base y cargar el plan en la página de cada tabla.
+
 ## Tests
 
 ```sh
