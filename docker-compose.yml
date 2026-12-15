@@ -1,0 +1,57 @@
+# Todo junto: MySQL, la app y flask-db-datafaker mandando lecturas.
+#   docker compose up --build
+# y abre http://localhost:8000
+#
+# Para levantar solo la app y la base, sin datos de ejemplo:
+#   docker compose up --build app
+
+x-bases: &bases
+  DATABASE_URL: mysql+pymysql://aserraderos:${MYSQL_PASSWORD:-aserraderos}@db:3306/aserraderos_app
+  PLANTA_DATABASE_URL: mysql+pymysql://aserraderos:${MYSQL_PASSWORD:-aserraderos}@db:3306/planta
+  SECRET_KEY: ${SECRET_KEY:-}
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: aserraderos_app
+      MYSQL_USER: aserraderos
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aserraderos}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/10-planta.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uaserraderos", "-p${MYSQL_PASSWORD:-aserraderos}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      target: app
+    environment: *bases
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  datos:
+    build:
+      context: .
+      target: datos
+    environment:
+      <<: *bases
+      # Esta parte no aplica migraciones; eso lo hace la app.
+      AUTO_MIGRATE: "0"
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  mysql:

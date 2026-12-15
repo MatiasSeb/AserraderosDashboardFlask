@@ -86,3 +86,21 @@ jobs:
               assert n == filas, (tabla, n)
               print(tabla, n)
           PY
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen de la app
+        run: docker build --target app -t aserraderos-app .
+      - name: Construir la imagen de datos
+        run: docker build --target datos -t aserraderos-datos .
+      - name: La app arranca en el contenedor
+        run: |
+          docker run -d --name app -p 8000:8000 -e SECRET_KEY=ci aserraderos-app
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' app)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1

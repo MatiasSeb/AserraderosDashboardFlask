@@ -1,0 +1,41 @@
+name: Algo no funciona
+description: Un error o algo que se comporta distinto a lo esperado.
+labels: [bug]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Qué hiciste, qué esperabas y qué viste en cambio.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo repetirlo
+      placeholder: |
+        1. Entra a ...
+        2. Presiona ...
+        3. Aparece ...
+  - type: dropdown
+    id: como-corre
+    attributes:
+      label: Cómo la estás corriendo
+      options:
+        - flask run con SQLite
+        - flask run con MySQL o MariaDB
+        - docker compose
+        - Otro
+    validations:
+      required: true
+  - type: input
+    id: versiones
+    attributes:
+      label: Versiones
+      placeholder: Python 3.12, Windows 11, Chrome 140
+  - type: textarea
+    id: logs
+    attributes:
+      label: Mensajes de error
+      description: Lo que salió en la terminal o en la consola del navegador. No pegues contraseñas ni URLs con clave.
+      render: shell
