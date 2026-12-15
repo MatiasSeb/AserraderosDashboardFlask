@@ -1,164 +1,167 @@
-from flask import Blueprint, render_template, make_response, request, redirect, url_for, jsonify
-from config.extensions import login_manager
-from controllers.userController import *
-from models.userModels import User
-from models.settingModels import GlobalSettings
-from flask_login import login_required, logout_user, current_user
-from forms.forms import FirstRegistrationForm, LoginForm, CreateUserForm, EditUserForm, DeleteForm
-import asyncio
-from helpers.responses import create_error_response, create_success_response
+from flask import Blueprint, flash, redirect, render_template, url_for
+from flask_login import current_user, login_required, logout_user
 
-userRoutes = Blueprint('userRoutes', __name__)
+from config.extensions import db, login_manager
+from controllers.userController import (
+    LOGIN_OK,
+    admin_exists,
+    createUser,
+    deleteUser,
+    firstRegister,
+    getUserByID,
+    getUsers,
+    is_last_admin,
+    is_taken,
+    loginUser,
+    updateUser,
+)
+from forms.forms import CreateUserForm, DeleteForm, EditUserForm, FirstRegistrationForm, LoginForm
+from models.userModels import Role, User
+from routes.decorators import admin_required
+
+userRoutes = Blueprint("userRoutes", __name__)
+
 
 @login_manager.user_loader
 def load_user(_id):
-    return User.query.get(_id)
+    try:
+        return db.session.get(User, int(_id))
+    except (TypeError, ValueError):
+        return None
 
-#RUTAS APLICACIÓN FLASK
-#LOGIN USUARIOS
-@userRoutes.route("/login", methods=['GET', 'POST'])
-async def login():
-    form = LoginForm(request.form)
-    
-    if request.method == 'GET':
-        message = create_success_response("Bienvenido al acceso de usuarios", 200)
-        return render_template('/login.html', form=form, message=message)
-    
-    elif request.method == 'POST':
-        email = form.email.data
-        password = form.pwd.data
-    
-        if form.validate_on_submit():
-            login_result = loginUser(email, password)
-    
-            if login_result == 1:
-                message = create_success_response("Admin conectado.", 200)
-                return redirect(url_for('userRoutes.pasarela')), message
-    
-            elif login_result == 2:
-                message = create_success_response("Usuario conectado.", 200)
-                return redirect(url_for('platform')), message
-    
-            elif login_result == 3:
-                message = create_error_response("Contraseña incorrecta", 400)
-                return redirect(url_for('userRoutes.login')) 
-    
-            elif login_result == 4:
-                message = create_error_response("Usuario no encontrado.", 400)
-                return redirect(url_for('userRoutes.login')) 
-    
-        else:
-            message = create_error_response("Hubo un error en el formulario:{form.errors}", 400)
-            return render_template('/login.html', form=form, message=message)
 
-#PRIMER REGISTRO, SOLO DEBE VERSE UNA VEZ, O AL REINICIAR VARIABLES DE ENTORNO Y DB
-@userRoutes.route("/first_register", methods=['GET', 'POST'])
-async def first_register():
-    form = FirstRegistrationForm(request.form)
-    
-    if request.method == 'GET':
-        message = create_success_response("Bienvenido al primer registro de administrador", 200)
-        return render_template('/first_register.html', form=form, message=message)
-    elif request.method == 'POST':
-        if form.validate_on_submit():
-            username = form.username.data 
-            email = form.email.data
-            password = form.pwd.data
-            if firstRegister(username, email, password):
-                message = create_success_response("Registrado con éxito, proceda a acceder a la plataforma", 201)
-                return redirect(url_for('userRoutes.login')), message
-            else:
-                message = create_error_response("Escribe bien la información en el registro:{form.errors}", 400)
-                return render_template('/first_register.html', message=message)
+def _role_choices():
+    return [(str(role.id), role.role_name) for role in Role.query.order_by(Role.id).all()]
 
-#FUNCION HOME, REDIRECCIONA A LOGIN O REGISTRO SEGUN LOS CONDICIONALES
+
+def _flash_form_errors(form):
+    for field, errors in form.errors.items():
+        label = getattr(form, field).label.text if hasattr(form, field) else field
+        for error in errors:
+            flash(f"{label}: {error}", "danger")
+
+
 @userRoutes.route("/")
-async def home():
-    is_first_register_made = GlobalSettings.is_first_register_made()
-    users_exist = getUsers()
+def home():
+    if not admin_exists():
+        return redirect(url_for("userRoutes.first_register"))
+    if current_user.is_authenticated:
+        return redirect(url_for("userRoutes.pasarela"))
+    return redirect(url_for("userRoutes.login"))
 
-    if is_first_register_made == 'True' and users_exist == 'True':
-        return redirect(url_for('userRoutes.login'))
-    elif is_first_register_made == 'False' or users_exist == 'False':
-        return redirect(url_for('userRoutes.first_register'))
 
-#PASARELA
+@userRoutes.route("/login", methods=["GET", "POST"])
+def login():
+    if not admin_exists():
+        return redirect(url_for("userRoutes.first_register"))
+    form = LoginForm()
+    if form.validate_on_submit():
+        result, user = loginUser(form.email.data, form.pwd.data)
+        if result == LOGIN_OK:
+            flash(f"Bienvenido, {user.username}.", "success")
+            return redirect(url_for("userRoutes.pasarela"))
+        # Mismo mensaje para email desconocido y contraseña mala.
+        flash("Email o contraseña incorrectos.", "danger")
+    elif form.is_submitted():
+        _flash_form_errors(form)
+    return render_template("login.html", form=form)
+
+
+@userRoutes.route("/first_register", methods=["GET", "POST"])
+def first_register():
+    """Registro del primer administrador. Se cierra en cuanto existe uno."""
+    if admin_exists():
+        return redirect(url_for("userRoutes.login"))
+    form = FirstRegistrationForm()
+    if form.validate_on_submit():
+        if firstRegister(form.username.data, form.email.data, form.pwd.data):
+            flash("Administrador creado. Ya puedes iniciar sesión.", "success")
+            return redirect(url_for("userRoutes.login"))
+        flash("No se pudo crear el administrador.", "danger")
+    elif form.is_submitted():
+        _flash_form_errors(form)
+    return render_template("first_register.html", form=form)
+
+
 @userRoutes.route("/pasarela")
 @login_required
 def pasarela():
-    message = create_success_response("Bienvenido a la pasarela", 200)
-    return render_template('/pasarela.html', message=message)
+    return render_template("pasarela.html")
 
-#CRUD USUARIOS
-@userRoutes.route("/admin/users", methods=['GET'])
-@login_required
-async def admin_users():
-    from models.userModels import Role
-    role_choices = [(str(role.id), role.role_name) for role in Role.query.all()]
-    
+
+# CRUD de usuarios (solo administradores)
+@userRoutes.route("/admin/users", methods=["GET"])
+@admin_required
+def admin_users():
+    choices = _role_choices()
     createuserform = CreateUserForm()
-    createuserform.role_id.choices = role_choices
-
+    createuserform.role_id.choices = choices
     edituserform = EditUserForm()
-    edituserform.role_id.choices = role_choices
-    
-    deleteuserform = DeleteForm()
-    
-    users = getUsers()
-    return render_template("admin/config_users.html", createuserform=createuserform, edituserform=edituserform, deleteuserform=deleteuserform, usuarios=users, roles=role_choices)
+    edituserform.role_id.choices = choices
+    return render_template(
+        "admin/config_users.html",
+        createuserform=createuserform,
+        edituserform=edituserform,
+        deleteuserform=DeleteForm(),
+        usuarios=getUsers(),
+        roles=choices,
+    )
 
-@userRoutes.route("/admin/users", methods=['POST'])
-@login_required
-async def create_user():
-    from models.userModels import Role
-    role_choices = [(str(role.id), role.role_name) for role in Role.query.all()]
-    createuserform = CreateUserForm()
-        
-    createuserform.role_id.choices = role_choices  
 
-    if createuserform.validate_on_submit():
-        username = createuserform.username.data
-        email = createuserform.email.data
-        password = createuserform.pwd.data
-        role_id = createuserform.role_id.data
-        if createUser(username, email, password, role_id):
-            message = create_success_response("Usuario creado!", 200)
-            return redirect(url_for('userRoutes.admin_users')), message
+@userRoutes.route("/admin/users", methods=["POST"])
+@admin_required
+def create_user():
+    form = CreateUserForm()
+    form.role_id.choices = _role_choices()
+    if form.validate_on_submit():
+        if is_taken(form.username.data, form.email.data):
+            flash("Ya existe un usuario con ese nombre o email.", "danger")
+        elif createUser(form.username.data, form.email.data, form.pwd.data, form.role_id.data):
+            flash("Usuario creado.", "success")
     else:
-        message = create_error_response("Hubo un error en el formulario:{createuserform.errors}", 400)
-        return redirect(url_for('userRoutes.admin_users')), message
+        _flash_form_errors(form)
+    return redirect(url_for("userRoutes.admin_users"))
 
-@userRoutes.route("/admin/users/<int:_id>", methods=['POST'])
-@login_required
-async def update_user(_id):                                                          
+
+@userRoutes.route("/admin/users/<int:_id>", methods=["POST"])
+@admin_required
+def update_user(_id):
     user = getUserByID(_id)
-    edituserform = EditUserForm(obj=user)
-    
-    if edituserform.validate_on_submit():
-        username = edituserform.username.data
-        email = edituserform.email.data
-        role_id = edituserform.role_id.data
-        if updateUser(_id, username, email, role_id):
-            message = create_success_response("Usuario actualizado", 200)
-            return redirect(url_for('userRoutes.admin_users')), message
-        else:
-            message = create_error_response("Hubo un error en el formulario: {edituserform.errors}", 400)
-            return redirect(url_for('userRoutes.admin_users')), message
-
-@userRoutes.route("/admin/users/delete_<int:_id>", methods=['POST'])
-@login_required
-async def delete_user(_id):
-    deleteuserform = DeleteForm()
-    if deleteuserform.validate_on_submit() and deleteUser(_id):
-        message = create_success_response("Usuario eliminado", 200)
-        return redirect(url_for('userRoutes.admin_users')), message
+    form = EditUserForm()
+    form.role_id.choices = _role_choices()
+    if form.validate_on_submit():
+        new_role = db.session.get(Role, int(form.role_id.data))
+        if is_taken(form.username.data, form.email.data, exclude_id=_id):
+            flash("Ya existe otro usuario con ese nombre o email.", "danger")
+        elif is_last_admin(user) and (new_role is None or new_role.id != user.role_id):
+            flash("No puedes quitarle el rol al último administrador.", "danger")
+        elif updateUser(_id, form.username.data, form.email.data, form.role_id.data):
+            flash("Usuario actualizado.", "success")
     else:
-        message = create_error_response(f"Hubo un error al eliminar el usuario:{deleteuserform.errors}", 400)
-        return redirect(url_for('userRoutes.admin_users')), message
+        _flash_form_errors(form)
+    return redirect(url_for("userRoutes.admin_users"))
+
+
+@userRoutes.route("/admin/users/delete_<int:_id>", methods=["POST"])
+@admin_required
+def delete_user(_id):
+    user = getUserByID(_id)
+    form = DeleteForm()
+    if not form.validate_on_submit():
+        _flash_form_errors(form)
+    elif user._id == current_user._id:
+        flash("No puedes eliminar tu propio usuario.", "danger")
+    elif is_last_admin(user):
+        flash("No puedes eliminar al último administrador.", "danger")
+    elif deleteUser(_id):
+        flash("Usuario eliminado.", "success")
+    return redirect(url_for("userRoutes.admin_users"))
+
 
 @userRoutes.route("/logout")
 @login_required
-async def logout():
+def logout():
+    email = current_user.email
     logout_user()
-    message = create_success_response(f'Ha cerrado sesión: {current_user.email}', 200)
-    return redirect('/login'), message
+    flash(f"Cerraste sesión ({email}).", "info")
+    return redirect(url_for("userRoutes.login"))

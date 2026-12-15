@@ -1,115 +1,100 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, PasswordField, SubmitField, BooleanField, SelectField, HiddenField, widgets
-from wtforms.validators import InputRequired, DataRequired, Email, Length, EqualTo, ValidationError, Regexp, Optional
-from models.databasesModels import Databases
+from wtforms import IntegerField, PasswordField, SelectField, StringField, SubmitField, widgets
+from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp
 
-#USER FORMS
+USERNAME_RE = r"^[0-9a-zA-ZáéíóúÁÉÍÓÚñÑüÜ ._-]+$"
+USERNAME_MSG = "Usa letras, números, espacios, punto, guion o guion bajo."
+
+
+def _username(label):
+    return StringField(
+        label,
+        validators=[
+            DataRequired(),
+            Length(min=3, max=50, message="Debe tener entre 3 y 50 caracteres."),
+            Regexp(USERNAME_RE, message=USERNAME_MSG),
+        ],
+    )
+
+
+def _new_password():
+    return PasswordField(
+        "Contraseña",
+        validators=[DataRequired(), Length(min=8, max=128, message="Debe tener entre 8 y 128 caracteres.")],
+    )
+
+
+def _confirm():
+    return PasswordField(
+        "Confirmar contraseña",
+        validators=[DataRequired(), EqualTo("pwd", message="Las contraseñas deben ser iguales.")],
+    )
+
+
+# Usuarios
 class FirstRegistrationForm(FlaskForm):
-    username = StringField(
-        'Nombre', 
-        validators=[
-            DataRequired(), 
-            Length(min=8, max=50, message="Ingrese el nombre de usuario"),
-            Regexp(
-                r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$', message="El nombre de usuario solo debe ser escrito con letras."
-            )
-        ]
-    )
-    email = StringField('Email', validators=[DataRequired(), Email()])
-    pwd = PasswordField('Contraseña', validators=[DataRequired(), Length(min=8, max=20)], widget=widgets.PasswordInput(hide_value=False))
-    c_pwd = PasswordField(
-        'Confirmar Contraseña', 
-        validators=[
-            DataRequired(), 
-            EqualTo('pwd', message="Las contraseñas deben ser iguales!")
-        ]
-    )
-    submit = SubmitField('Registrarse')
+    username = _username("Nombre de usuario")
+    email = StringField("Email", validators=[DataRequired(), Email(), Length(max=50)])
+    pwd = _new_password()
+    c_pwd = _confirm()
+    submit = SubmitField("Crear administrador")
 
 
 class LoginForm(FlaskForm):
-    email = StringField('Ingrese su Email', validators=[DataRequired(), Email()])
-    pwd = PasswordField('Ingrese su Contraseña', validators=[DataRequired(), Length(min=8, max=20)], widget=widgets.PasswordInput(hide_value=False))
-    submit = SubmitField('Acceder')
+    email = StringField("Email", validators=[DataRequired(), Email()])
+    pwd = PasswordField("Contraseña", validators=[DataRequired()])
+    submit = SubmitField("Entrar")
+
 
 class CreateUserForm(FlaskForm):
-    username = StringField(
-        'Nombre de usuario', 
-        validators=[
-            DataRequired(), 
-            Length(min=8, max=50, message="Ingrese el nombre de usuario"),
-            Regexp(
-                r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$', message="Los nombres de usuario solo deben ser escritos con letras."
-            )
-        ]
-    )
-    email = StringField('Email', validators=[DataRequired(), Email()])
-    pwd = PasswordField('Contraseña', validators=[DataRequired(), Length(min=8, max=20)], widget=widgets.PasswordInput(hide_value=False))
-    c_pwd = PasswordField(
-        'Confirmar Contraseña', 
-        validators=[
-            DataRequired(), 
-            EqualTo('pwd', message="Las contraseñas deben ser iguales!")
-        ]
-    )
-    role_id = SelectField('Rol', choices=[], validators=[DataRequired()])
-    submit = SubmitField('Crear usuario')
+    username = _username("Nombre de usuario")
+    email = StringField("Email", validators=[DataRequired(), Email(), Length(max=50)])
+    pwd = _new_password()
+    c_pwd = _confirm()
+    role_id = SelectField("Rol", choices=[], validators=[DataRequired()])
+    submit = SubmitField("Crear usuario")
+
 
 class EditUserForm(FlaskForm):
-    username = StringField(
-        'Nombre de usuario', 
-        validators=[
-            DataRequired(), 
-            Length(min=8, max=50, message="Ingrese el nombre de usuario"),
-            Regexp(
-                r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$', message="Los nombres de usuario solo deben ser escritos con letras."
-            )
-        ]
-    )
-    email = StringField('Email del usuario', validators=[DataRequired(), Email()])
-    role_id = SelectField('Rol del usuario', choices=[], validators=[DataRequired()])
-    submit = SubmitField('Modificar usuario')
+    username = _username("Nombre de usuario")
+    email = StringField("Email", validators=[DataRequired(), Email(), Length(max=50)])
+    role_id = SelectField("Rol", choices=[], validators=[DataRequired()])
+    submit = SubmitField("Guardar cambios")
 
-#DATABASE FORMS
-class CreateDBConnForm(FlaskForm):
-    connection_name = StringField(
-        'Nombre de conexión', 
-        validators=[
-            DataRequired(), 
-            Length(min=8, max=50, message="Ingrese el nombre de conexión"),
-        ]
-    )
-    conn_username = StringField('Username', validators=[DataRequired()])
-    conn_ip = StringField('IP Address', validators=[DataRequired()])
-    conn_port = StringField('Port', validators=[DataRequired()])
-    conn_dbname = StringField('Database Name', validators=[DataRequired()])
-    submit = SubmitField('Crear conexión')
 
-class EditDBConnForm(FlaskForm):
+# Conexiones a bases de datos
+class _ConnForm(FlaskForm):
     connection_name = StringField(
-        'Nombre de conexión', 
-        validators=[
-            DataRequired(), 
-            Length(min=8, max=50, message="Ingrese el nombre de conexión"),
-        ]
+        "Nombre de la conexión",
+        validators=[DataRequired(), Length(min=3, max=64, message="Debe tener entre 3 y 64 caracteres.")],
     )
-    conn_username = StringField('Username', validators=[DataRequired()])
-    conn_ip = StringField('IP Address', validators=[DataRequired()])
-    conn_port = StringField('Port', validators=[DataRequired()])
-    conn_dbname = StringField('Database Name', validators=[DataRequired()])
-    submit = SubmitField('Modificar conexión')
+    conn_username = StringField("Usuario", validators=[DataRequired(), Length(max=64)])
+    conn_ip = StringField("Host o IP", validators=[DataRequired(), Length(max=64)])
+    conn_port = IntegerField(
+        "Puerto",
+        default=3306,
+        validators=[DataRequired(), NumberRange(min=1, max=65535, message="Debe estar entre 1 y 65535.")],
+    )
+    conn_dbname = StringField("Base de datos", validators=[DataRequired(), Length(max=64)])
+
+
+class CreateDBConnForm(_ConnForm):
+    submit = SubmitField("Crear conexión")
+
+
+class EditDBConnForm(_ConnForm):
+    submit = SubmitField("Guardar cambios")
+
 
 class SelectDatabaseForm(FlaskForm):
-    selected_conn = SelectField('Credenciales a elegir', choices=[], validators=[DataRequired()])
-    db_pwd = PasswordField('Contraseña', validators=[DataRequired(), Length(min=8, max=20)], widget=widgets.PasswordInput(hide_value=False))
-    submit = SubmitField('Conectar')
+    selected_conn = SelectField("Conexión", choices=[], validators=[DataRequired()])
+    db_pwd = PasswordField(
+        "Contraseña de la base",
+        validators=[Optional()],
+        widget=widgets.PasswordInput(hide_value=True),
+    )
+    submit = SubmitField("Conectar")
 
-class SelectTableFromDBForm(FlaskForm):
-    selected_table = SelectField('Tabla a elegir', choices=[], validators=[DataRequired()])
-    submit = SubmitField('Elegir tabla para stremear en tiempo real')
-    
-#DELETE FORM FOR EVERYTHING
+
 class DeleteForm(FlaskForm):
-    class Meta:
-        csrf = True
-    submit = SubmitField('Eliminar')
+    submit = SubmitField("Eliminar")
