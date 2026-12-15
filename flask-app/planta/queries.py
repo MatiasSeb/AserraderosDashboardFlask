@@ -1,0 +1,183 @@
+"""Consultas del dashboard sobre la base del aserradero.
+
+Las fechas se guardan en UTC sin zona (como las escribe datafaker) y se
+devuelven en ISO con "Z" para que el navegador las muestre en hora local.
+Las agregaciones se hacen en Python para que sirvan igual en SQLite, MySQL
+y PostgreSQL.
+"""
+from collections import OrderedDict
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+
+from config.extensions import db
+from planta.models import Alarma, Lectura, Linea, Maquina, Produccion
+
+VARIABLES = OrderedDict(
+    [
+        ("rpm", {"etiqueta": "RPM", "unidad": "rpm", "columna": Lectura.rpm}),
+        ("temperatura_c", {"etiqueta": "Temperatura", "unidad": "°C", "columna": Lectura.temperatura_c}),
+        ("vibracion_mm_s", {"etiqueta": "Vibración", "unidad": "mm/s", "columna": Lectura.vibracion_mm_s}),
+        ("corriente_a", {"etiqueta": "Corriente", "unidad": "A", "columna": Lectura.corriente_a}),
+        (
+            "velocidad_corte_m_min",
+            {"etiqueta": "Velocidad de corte", "unidad": "m/min", "columna": Lectura.velocidad_corte_m_min},
+        ),
+    ]
+)
+
+# Sobre estos valores la variable se marca en el dashboard.
+UMBRALES = {"temperatura_c": 75.0, "vibracion_mm_s": 7.0, "corriente_a": 42.0}
+
+SPARK_PUNTOS = 30
+MAX_PUNTOS_SERIE = 600
+
+
+def ahora():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def iso(dt):
+    return None if dt is None else dt.replace(microsecond=0).isoformat() + "Z"
+
+
+def _session():
+    return db.session
+
+
+def hay_datos():
+    return _session().execute(select(func.count()).select_from(Maquina)).scalar_one() > 0
+
+
+def ultimas_lecturas():
+    """Última lectura de cada máquina, por id."""
+    ultimo = select(func.max(Lectura.id)).group_by(Lectura.maquina_id).scalar_subquery()
+    filas = _session().execute(select(Lectura).where(Lectura.id.in_(ultimo))).scalars()
+    return {lectura.maquina_id: lectura for lectura in filas}
+
+
+def spark(maquina_id, variable, puntos=SPARK_PUNTOS):
+    columna = VARIABLES[variable]["columna"]
+    filas = _session().execute(
+        select(columna).where(Lectura.maquina_id == maquina_id).order_by(Lectura.id.desc()).limit(puntos)
+    ).scalars()
+    return list(reversed([round(v, 2) for v in filas]))
+
+
+def _lectura_dict(lectura):
+    if lectura is None:
+        return None
+    datos = {clave: round(getattr(lectura, clave), 2) for clave in VARIABLES}
+    datos.update(estado=lectura.estado, registrado_en=iso(lectura.registrado_en))
+    return datos
+
+
+def resumen():
+    s = _session()
+    momento = ahora()
+    desde = momento - timedelta(hours=24)
+
+    maquinas = s.execute(select(Maquina).join(Linea).order_by(Linea.nombre, Maquina.nombre)).scalars().all()
+    ultimas = ultimas_lecturas()
+
+    lista = []
+    for m in maquinas:
+        lectura = ultimas.get(m.id)
+        lista.append(
+            {
+                "id": m.id,
+                "nombre": m.nombre,
+                "tipo": m.tipo.replace("_", " "),
+                "linea": m.linea.nombre,
+                "activa": m.activa,
+                "potencia_kw": m.potencia_kw,
+                "ultima": _lectura_dict(lectura),
+                "spark": spark(m.id, "rpm") if lectura else [],
+            }
+        )
+
+    operando = sum(1 for m in lista if m["activa"] and m["ultima"] and m["ultima"]["estado"] == "operando")
+    prod = s.execute(
+        select(func.coalesce(func.sum(Produccion.volumen_m3), 0), func.coalesce(func.sum(Produccion.troncos), 0),
+               func.avg(Produccion.rechazo_pct)).where(Produccion.registrado_en >= desde)
+    ).one()
+    abiertas = s.execute(select(func.count()).select_from(Alarma).where(Alarma.resuelta.is_(False))).scalar_one()
+    ultima = s.execute(select(func.max(Lectura.registrado_en))).scalar_one()
+
+    return {
+        "generado_en": iso(momento),
+        "ultima_lectura": iso(ultima),
+        "kpis": {
+            "maquinas_operando": operando,
+            "maquinas_total": len(lista),
+            "volumen_24h_m3": round(float(prod[0]), 1),
+            "troncos_24h": int(prod[1]),
+            "rechazo_24h_pct": None if prod[2] is None else round(float(prod[2]), 1),
+            "alarmas_abiertas": abiertas,
+        },
+        "maquinas": lista,
+    }
+
+
+def serie(maquina_id, variable, minutos):
+    if variable not in VARIABLES:
+        raise ValueError(variable)
+    columna = VARIABLES[variable]["columna"]
+    s = _session()
+    # La ventana termina en la última lectura de la máquina, así un set de datos
+    # de ayer igual se ve; si llegan lecturas nuevas, avanza sola.
+    fin = s.execute(select(func.max(Lectura.registrado_en)).where(Lectura.maquina_id == maquina_id)).scalar_one()
+    if fin is None:
+        return {"puntos": [], "desde": None, "hasta": None}
+    desde = fin - timedelta(minutes=minutos)
+    filas = s.execute(
+        select(Lectura.registrado_en, columna)
+        .where(Lectura.maquina_id == maquina_id, Lectura.registrado_en >= desde)
+        .order_by(Lectura.registrado_en)
+    ).all()
+    paso = max(1, len(filas) // MAX_PUNTOS_SERIE + (1 if len(filas) % MAX_PUNTOS_SERIE else 0))
+    puntos = [{"t": iso(t), "v": round(v, 2)} for t, v in filas[::paso]]
+    return {"puntos": puntos, "desde": iso(desde), "hasta": iso(fin), "umbral": UMBRALES.get(variable)}
+
+
+def produccion_por_hora(horas):
+    s = _session()
+    fin = s.execute(select(func.max(Produccion.registrado_en))).scalar_one()
+    if fin is None:
+        return {"horas": []}
+    fin = fin.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    desde = fin - timedelta(hours=horas)
+    cubetas = OrderedDict(((desde + timedelta(hours=h)), {"volumen_m3": 0.0, "troncos": 0}) for h in range(horas))
+    filas = s.execute(
+        select(Produccion.registrado_en, Produccion.volumen_m3, Produccion.troncos).where(
+            Produccion.registrado_en >= desde, Produccion.registrado_en < fin
+        )
+    ).all()
+    for t, volumen, troncos in filas:
+        clave = t.replace(minute=0, second=0, microsecond=0)
+        if clave in cubetas:
+            cubetas[clave]["volumen_m3"] += volumen
+            cubetas[clave]["troncos"] += troncos
+    return {
+        "horas": [
+            {"t": iso(t), "volumen_m3": round(v["volumen_m3"], 2), "troncos": v["troncos"]} for t, v in cubetas.items()
+        ]
+    }
+
+
+def alarmas(solo_abiertas, limite):
+    query = select(Alarma, Maquina.nombre).join(Maquina).order_by(Alarma.registrado_en.desc()).limit(limite)
+    if solo_abiertas:
+        query = query.where(Alarma.resuelta.is_(False))
+    return [
+        {
+            "id": a.id,
+            "maquina": nombre,
+            "codigo": a.codigo,
+            "severidad": a.severidad,
+            "mensaje": a.mensaje,
+            "resuelta": a.resuelta,
+            "registrado_en": iso(a.registrado_en),
+        }
+        for a, nombre in _session().execute(query).all()
+    ]
