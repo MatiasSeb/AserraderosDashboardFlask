@@ -1,17 +1,41 @@
-# Mini-Database Management System, made with Flask
+# Aserraderos Dashboard
 
-#### Flask web-app to visualize industrial oriented processes, such as PLC variables from sawmill machineries, saved inside MySQL Databases.
-Extesions used in this project:
-- SQL ORM: [Flask-SQLalchemy](https://flask-sqlalchemy.palletsprojects.com/en/3.1.x/)
-- User auth: [Flask-Login](https://flask-login.readthedocs.io/en/latest/)
-- Form integration & security: [Flask-WTF](https://flask-wtf.readthedocs.io/)
-- Encrypting and hashing: [Flask-Bcrypt](https://flask-bcrypt.readthedocs.io/)
-- Charts: [Chart.js](https://www.chartjs.org/)
-- Email-validator for WTForms: [email-validator](https://pypi.org/project/email-validator/)
-- Environment configuration for Flask app: [python-dotenv](https://pypi.org/project/python-dotenv/)
-- Testing library: [pytest](https://docs.pytest.org/)
+[![CI](https://github.com/MatiasSeb/AserraderosDashboardFlask/actions/workflows/ci.yml/badge.svg)](https://github.com/MatiasSeb/AserraderosDashboardFlask/actions/workflows/ci.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 
-## Cómo levantarla
+App web en Flask para mirar en vivo un aserradero: el estado de cada máquina, las variables del PLC (rpm, temperatura, vibración, corriente, velocidad de corte), la producción por hora y las alarmas. Trae usuarios con roles y un panel de administración.
+
+Para probarla sin una planta de verdad, se llena con datos realistas usando [flask-db-datafaker](https://pypi.org/project/flask-db-datafaker/), que además puede seguir mandando lecturas nuevas cada 5 segundos.
+
+## Lo más rápido: Docker
+
+```sh
+git clone https://github.com/MatiasSeb/AserraderosDashboardFlask.git
+cd AserraderosDashboardFlask
+docker compose up --build
+```
+
+Abre <http://localhost:8000>, crea el administrador y entra a **Planta**. Compose levanta tres cosas:
+
+- `db`: MySQL 8.4 con dos bases, `aserraderos_app` (usuarios y ajustes) y `planta` (datos del aserradero).
+- `app`: la app con gunicorn en el puerto 8000. Aplica las migraciones sola.
+- `datos`: llena `planta` una vez con el plan de datafaker y después manda 12 lecturas cada 5 s. Si la base ya tiene datos, no la vuelve a llenar.
+
+Para levantar solo la app y la base, sin datos de ejemplo: `docker compose up --build app`.
+
+Puedes cambiar estas variables con un archivo `.env` al lado de `docker-compose.yml`:
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `SECRET_KEY` | vacía (clave temporal) | firma sesiones y formularios; ponle una fija para no perder sesiones al reiniciar |
+| `MYSQL_PASSWORD` | `aserraderos` | clave del usuario de MySQL de la app |
+| `MYSQL_ROOT_PASSWORD` | `root` | clave de root de MySQL |
+| `APP_PORT` | `8000` | puerto donde queda la app |
+
+Para empezar de cero: `docker compose down -v`.
+
+## Sin Docker
 
 Necesitas Python 3.11 o más nuevo.
 
@@ -25,34 +49,46 @@ cp .env.example .env             # y pon una SECRET_KEY
 flask --app index run
 ```
 
-Sin `DATABASE_URL`, la app guarda usuarios y conexiones en SQLite (`flask-app/instance/aserraderos.db`) y aplica las migraciones sola al arrancar. Para usar MySQL o MariaDB, pon por ejemplo `DATABASE_URL=mysql+pymysql://usuario:clave@localhost:3306/aserraderos_app` (la base debe existir).
+Sin más configuración, todo queda en SQLite dentro de `flask-app/instance/` y las migraciones se aplican al arrancar. La primera vez que entras te pide crear el administrador.
 
-La primera vez que entras te pide crear el administrador.
-
-## Datos del aserradero con flask-db-datafaker
-
-El dashboard lee una base aparte con los datos de la planta: `lineas`, `maquinas`, `lecturas` (variables del PLC: rpm, temperatura, vibración, corriente, velocidad de corte y estado), `produccion` y `alarmas`. Sale de `PLANTA_DATABASE_URL` o, sin nada, de `flask-app/instance/planta.db`. La app crea esas tablas al arrancar, o puedes crearlas con `flask --app index planta init`.
-
-[flask-db-datafaker](https://github.com/MatiasSeb/flask-db-datafaker) las llena con datos realistas usando el plan de `datafaker/plan.toml`:
+### Llenar la planta con datos
 
 ```sh
 pipx install flask-db-datafaker          # una vez
+cd ..                                    # a la raíz del repo
 scripts/llenar_planta.sh                 # en Windows: .\scripts\llenar_planta.ps1
 scripts/llenar_planta.sh --stream        # y después sigue mandando lecturas cada 5 s
 ```
 
-El plan deja 3 líneas, 12 máquinas, 5.000 lecturas (una cada 5 s terminando ahora), 600 registros de producción (cada 15 min) y 40 alarmas de la última semana, siempre iguales gracias a la semilla. También puedes abrir la web de datafaker (`datafaker`), conectarte a la misma base y cargar el plan en la página de cada tabla.
+El plan (`datafaker/plan.toml`) deja 3 líneas, 12 máquinas, 5.000 lecturas (una cada 5 s terminando ahora), 600 registros de producción (cada 15 min) y 40 alarmas de la última semana, siempre iguales gracias a la semilla. Con `--si-vacia` solo llena si todavía no hay máquinas. También puedes abrir la web de datafaker (`datafaker`), conectarte a la misma base y cargar el plan en la página de cada tabla.
 
-## El dashboard
+## Configuración
 
-Entra con tu usuario y abre **Planta** en el menú (`/plataforma`). Muestra:
+Todo se configura con variables de entorno o con `flask-app/.env` (ver `flask-app/.env.example`):
 
-- máquinas operando, volumen y rechazo de las últimas 24 h y alarmas abiertas;
-- una tarjeta por máquina con su estado, rpm, temperatura y vibración, y una mini curva de rpm;
-- la tendencia de la variable que elijas (15 min a 24 h), con la línea de umbral cuando la variable tiene uno;
-- la producción por hora y las alarmas sin resolver.
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `SECRET_KEY` | clave temporal | firma sesiones y formularios |
+| `DATABASE_URL` | `sqlite:///instance/aserraderos.db` | usuarios, roles, conexiones y ajustes. Para MySQL: `mysql+pymysql://usuario:clave@host:3306/aserraderos_app` |
+| `PLANTA_DATABASE_URL` | `sqlite:///instance/planta.db` | datos del aserradero que lee el dashboard y llena datafaker |
+| `AUTO_MIGRATE` | `1` | con `0`, la app no aplica migraciones al arrancar |
+| `FLASK_DEBUG` | `0` | modo debug al correr `python index.py` |
 
-Se refresca sola cada 5 segundos, así que con `scripts/llenar_planta.sh --stream` corriendo se ve moverse. Los datos salen de una API JSON de solo lectura que también puedes usar aparte (todas piden sesión iniciada):
+Las variables antiguas `DB_USER`, `DB_PWD`, `DB_HOSTNAME`, `DB_PORT` y `DB_USERS_DBNAME` siguen funcionando si no defines `DATABASE_URL`.
+
+## Qué trae
+
+**Planta** (`/plataforma`): máquinas operando, volumen y rechazo de las últimas 24 h, alarmas abiertas, una tarjeta por máquina con su estado y una mini curva de rpm, la tendencia de la variable que elijas (15 min a 24 h) con su umbral, y la producción por hora. Se refresca sola cada 5 segundos.
+
+**Administración** (solo admin):
+
+- **Usuarios**: crear, editar y borrar, con rol Admin o Normal. No deja borrar tu propia cuenta ni quedarse sin administradores.
+- **Conexiones**: bases MySQL o MariaDB guardadas (sin la contraseña).
+- **Probar conexión**: se conecta a una de ellas y lista sus tablas. No cambia de dónde lee el dashboard.
+
+### API
+
+Rutas JSON de solo lectura que usa el dashboard. Todas piden sesión iniciada.
 
 | Ruta | Qué devuelve |
 |---|---|
@@ -61,7 +97,35 @@ Se refresca sola cada 5 segundos, así que con `scripts/llenar_planta.sh --strea
 | `GET /api/planta/produccion?horas=24` | volumen y troncos por hora |
 | `GET /api/planta/alarmas?abiertas=1&limite=10` | últimas alarmas |
 
-Las fechas van en UTC con `Z` al final; la página las muestra en tu hora local. La página **Probar conexión** del administrador es aparte: sirve para revisar otras bases MySQL y no cambia de dónde lee el dashboard.
+Las fechas van en UTC con `Z` al final; la página las muestra en tu hora local.
+
+### Comandos
+
+```sh
+flask --app index db upgrade        # migraciones de la base de la app
+flask --app index planta init       # crea las tablas del aserradero si faltan
+flask --app index planta url        # URL de la base del aserradero (para datafaker)
+flask --app index planta contar     # cuántas máquinas hay
+flask --app index planta drop       # borra las tablas del aserradero
+```
+
+## Estructura
+
+```
+flask-app/
+  app.py, index.py      fábrica de la app y punto de entrada
+  config/               extensiones y lectura de variables de entorno
+  models/, controllers/, routes/, forms/   usuarios, roles, conexiones y ajustes
+  planta/               esquema del aserradero, consultas del dashboard, API y comandos
+  templates/, static/   páginas, tema (static/css/app.css) y scripts
+  migrations/           migraciones de Alembic de la base de la app
+  tests/                pytest
+datafaker/plan.toml     plan de flask-db-datafaker
+scripts/                llenar_planta.sh y .ps1
+docker/                 inicio de MySQL para compose
+```
+
+Hecha con [Flask](https://flask.palletsprojects.com/), [Flask-SQLAlchemy](https://flask-sqlalchemy.palletsprojects.com/), [Flask-Migrate](https://flask-migrate.readthedocs.io/), [Flask-Login](https://flask-login.readthedocs.io/), [Flask-WTF](https://flask-wtf.readthedocs.io/), [Flask-Bcrypt](https://flask-bcrypt.readthedocs.io/), [Bootstrap 5](https://getbootstrap.com/) y [Chart.js](https://www.chartjs.org/).
 
 ## Tests
 
@@ -70,3 +134,13 @@ cd flask-app
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+El CI corre los tests en Python 3.11, 3.12 y 3.13, aplica las migraciones contra MySQL 8.4, llena la base con datafaker y construye la imagen Docker.
+
+## Contribuir
+
+Mira [CONTRIBUTING.md](CONTRIBUTING.md). Los cambios van anotados en [CHANGELOG.md](CHANGELOG.md) y los problemas de seguridad se reportan como dice [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+[MIT](LICENSE) © Matias Bustos Lagos

@@ -29,3 +29,8 @@ def test_planta_url_from_env(tmp_path, monkeypatch):
     assert planta_url(str(tmp_path)).endswith("planta.db")
     monkeypatch.setenv("PLANTA_DATABASE_URL", "mysql://u:p@h/planta")
     assert planta_url(str(tmp_path)) == "mysql+pymysql://u:p@h/planta"
+
+
+def test_planta_cli_contar(app):
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=["planta", "contar"]).output.strip() == "0"

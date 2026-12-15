@@ -2,7 +2,8 @@
 # Uso (desde la raíz del repo, en PowerShell):
 #   .\scripts\llenar_planta.ps1            # llena una vez
 #   .\scripts\llenar_planta.ps1 -Stream    # además manda lecturas nuevas cada 5 s
-param([switch]$Stream)
+#   .\scripts\llenar_planta.ps1 -SiVacia   # llena solo si todavía no hay máquinas
+param([switch]$Stream, [switch]$SiVacia)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -18,9 +19,14 @@ try {
     if ($env:PLANTA_DATABASE_URL) { $env:DATAFAKER_URL = $env:PLANTA_DATABASE_URL }
     else { $env:DATAFAKER_URL = (flask --app index planta url | Select-Object -Last 1) }
 
-    foreach ($tabla in "lineas", "maquinas", "lecturas", "produccion", "alarmas") {
-        datafaker fill $tabla --plan $plan
-        if ($LASTEXITCODE -ne 0) { throw "datafaker falló llenando $tabla" }
+    $hay = (flask --app index planta contar | Select-Object -Last 1)
+    if ($SiVacia -and $hay -ne "0") {
+        Write-Host "La base del aserradero ya tiene datos; no se vuelve a llenar."
+    } else {
+        foreach ($tabla in "lineas", "maquinas", "lecturas", "produccion", "alarmas") {
+            datafaker fill $tabla --plan $plan
+            if ($LASTEXITCODE -ne 0) { throw "datafaker falló llenando $tabla" }
+        }
     }
 
     if ($Stream) {
