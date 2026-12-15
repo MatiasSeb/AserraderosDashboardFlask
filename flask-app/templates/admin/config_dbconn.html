@@ -1,247 +1,105 @@
-{% extends 'admin/base.html' %}
-{% block title %}
-Conexión
-{% endblock %}
+{% extends 'base.html' %}
+{% from 'utils/forms.html' import field, confirm_delete %}
+{% block title %}Conexiones{% endblock %}
+{% block main_class %}container py-4{% endblock %}
+
+{% macro conn_fields(form) -%}
+{{ form.hidden_tag() }}
+{{ field(form.connection_name, autocomplete="off") }}
+<div class="row g-3">
+    <div class="col-8">{{ field(form.conn_ip, autocomplete="off") }}</div>
+    <div class="col-4">{{ field(form.conn_port) }}</div>
+</div>
+{{ field(form.conn_username, autocomplete="off") }}
+{{ field(form.conn_dbname, autocomplete="off") }}
+<p class="form-text mb-0">La contraseña no se guarda: se pide cada vez que pruebas la conexión.</p>
+{%- endmacro %}
 
 {% block content %}
-    <div class="container">
-        <h2 class="text-center">Almacén de bases de datos</h2>
-        <table class="table">
+<div class="page-header">
+    <div>
+        <h1>Conexiones a bases de datos</h1>
+        <p class="app-muted mb-0">Bases MySQL o MariaDB que puedes revisar desde <a href="{{ url_for('databaseRoutes.admin_config_data') }}">Probar conexión</a>.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-crear-conexion">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva conexión
+    </button>
+</div>
+
+<div class="app-card">
+    {% if conns %}
+    <div class="table-responsive">
+        <table class="table table-hover">
             <thead>
-                <tr>
-                    <th>ID Conexión</th>
-                    <th>Nombre Conexión</th>
-                    <th>Nombre de usuario</th>
-                    <th>IP Conexión</th>
-                    <th>Puerto conexión</th>
-                    <th>Hostname base de datos</th>
-                    <th>Fecha de creación</th>
-                    <th>Acciones</th>
-                </tr>
+                <tr><th>Nombre</th><th>Servidor</th><th>Usuario</th><th>Base</th><th>Creada</th><th class="text-end">Acciones</th></tr>
             </thead>
             <tbody>
-                {% if conns %}
                 {% for conn in conns %}
                 <tr>
-                    <td>{{ conn._id }}</td>
-                    <td>{{ conn.connection_name }}</td>
+                    <td class="fw-semibold">{{ conn.connection_name }}</td>
+                    <td><code>{{ conn.conn_ip }}:{{ conn.conn_port }}</code></td>
                     <td>{{ conn.conn_username }}</td>
-                    <td>{{ conn.conn_ip }}</td>
-                    <td>{{ conn.conn_port }}</td>
                     <td>{{ conn.conn_dbname }}</td>
-                    <td>{{ conn.added_date }}</td>
-                    <td>
-                        <button type="button" class="btn btn-primary edit" data-bs-toggle="modal"
-                            data-bs-target="#editarConexionModal" data-id="{{ conn._id }}"
-                            data-nameconn="{{ conn.connection_name }}" data-connuser="{{ conn.conn_username }}"
-                            data-connip="{{ conn.conn_ip }}" data-connport="{{ conn.conn_port }}"
-                            data-conndbname="{{ conn.conn_dbname }}">Editar
+                    <td class="app-muted">{{ conn.added_date.strftime('%d-%m-%Y') if conn.added_date else '' }}</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                                data-bs-target="#modal-editar-conexion"
+                                data-form-action="{{ url_for('databaseRoutes.update_conn', _id=conn._id) }}"
+                                data-fill='{{ {"connection_name": conn.connection_name, "conn_username": conn.conn_username, "conn_ip": conn.conn_ip, "conn_port": conn.conn_port, "conn_dbname": conn.conn_dbname} | tojson }}'>
+                            <i class="bi bi-pencil" aria-hidden="true"></i> Editar
                         </button>
-                        <button type="button" data-id="{{ conn._id }}" class="btn btn-danger delete-conn"
-                            data-bs-toggle="modal" data-bs-target="#eliminarConexionModal">Eliminar</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal"
+                                data-bs-target="#modal-eliminar-conexion"
+                                data-form-action="{{ url_for('databaseRoutes.delete_conn', _id=conn._id) }}"
+                                data-fill='{{ {"nombre": conn.connection_name} | tojson }}'>
+                            <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
+                        </button>
                     </td>
                 </tr>
                 {% endfor %}
-                {% else %}
-                <tr>
-                    <td colspan="8">
-                        <p class="text-center">No hay conexiones.</p>
-                    </td>
-                </tr>
-                {% endif %}
             </tbody>
         </table>
-        <!--Botón para añadir conexiones de bdd-->
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#crearConexionModal">
-            Crear conexión BDD
-        </button>
-        
-        <div class="modal fade" id="crearConexionModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
-            <div class="modal-dialog modal-sm modal-dialog-scrollable" role="document">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="myModalLabel">Añadir conexión BDD</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <form class="d-flex flex-column" method="POST" action="{{ url_for('databaseRoutes.create_conn') }}">
-                            {{ createconnform.hidden_tag() }}
-                            <div class="mb-3">
-                                {{ createconnform.connection_name.label(class="form-label") }}
-                                {{ createconnform.connection_name(class="form-control") }}
-                                {% for error in createconnform.connection_name.errors %}
-                                <div class="invalid-feedback">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                            <div class="mb-3">
-                                {{ createconnform.conn_username.label(class="form-label") }}
-                                {{ createconnform.conn_username(class="form-control") }}
-                                {% for error in createconnform.conn_username.errors %}
-                                <div class="invalid-feedback">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                            <div class="mb-3">
-                                {{ createconnform.conn_ip.label(class="form-label") }}
-                                {{ createconnform.conn_ip(class="form-control") }}
-                                {% for error in createconnform.conn_ip.errors %}
-                                <div class="invalid-feedback">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                            <div class="mb-3">
-                                {{ createconnform.conn_port.label(class="form-label") }}
-                                {{ createconnform.conn_port(class="form-control") }}
-                                {% for error in createconnform.conn_port.errors %}
-                                <div class="invalid-feedback">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                            <div class="mb-3">
-                                {{ createconnform.conn_dbname.label(class="form-label") }}
-                                {{ createconnform.conn_dbname(class="form-control") }}
-                                {% for error in createconnform.conn_dbname.errors %}
-                                <div class="invalid-feedback">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                            <!-- Similar adjustments for other form groups -->
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                                    Cerrar
-                                </button>
-                                {{ createconnform.submit(class="btn btn-primary") }}
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-
-        {% if conns %}
-            <!--Modal para editar usuario-->
-            <div class="modal fade" id="editarConexionModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
-                <div class="modal-dialog modal-sm modal-dialog-scrollable" role="document">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="myModalLabel">Editar Conexión</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form method="POST" id="editForm" action="{{ url_for('databaseRoutes.update_conn', _id=conns[0]['_id']) }}">
-                                {{ editconnform.hidden_tag() }}
-                                <div class="mb-3">
-                                    {{ editconnform.connection_name.label(class="form-label") }}
-                                    {{ editconnform.connection_name(class="form-control") }}
-                                    {% for error in editconnform.connection_name.errors %}
-                                    <div class="invalid-feedback">{{ error }}</div>
-                                    {% endfor %}
-                                </div>
-                                <div class="mb-3">
-                                    {{ editconnform.conn_username.label(class="form-label") }}
-                                    {{ editconnform.conn_username(class="form-control") }}
-                                    {% for error in editconnform.conn_username.errors %}
-                                    <div class="invalid-feedback">{{ error }}</div>
-                                    {% endfor %}
-                                </div>
-                                <div class="mb-3">
-                                    {{ editconnform.conn_ip.label(class="form-label") }}
-                                    {{ editconnform.conn_ip(class="form-control") }}
-                                    {% for error in editconnform.conn_ip.errors %}
-                                    <div class="invalid-feedback">{{ error }}</div>
-                                    {% endfor %}
-                                </div>
-                                <div class="mb-3">
-                                    {{ editconnform.conn_port.label(class="form-label") }}
-                                    {{ editconnform.conn_port(class="form-control") }}
-                                    {% for error in editconnform.conn_port.errors %}
-                                    <div class="invalid-feedback">{{ error }}</div>
-                                    {% endfor %}
-                                </div>
-                                <div class="mb-3">
-                                    {{ editconnform.conn_dbname.label(class="form-label") }}
-                                    {{ editconnform.conn_dbname(class="form-control") }}
-                                    {% for error in editconnform.conn_dbname.errors %}
-                                    <div class="invalid-feedback">{{ error }}</div>
-                                    {% endfor %}
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                                        Cerrar
-                                    </button>
-                                    {{ editconnform.submit(class="btn btn-primary") }}
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-
-            <div class="modal fade" id="eliminarConexionModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
-                <div class="modal-dialog" role="document">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h4 class="modal-title" id="myModalLabel">Eliminar conexión</h4>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body">
-                            <p>¿Está seguro de que desea eliminar esta conexión?</p>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <form id="delete-form" method="POST" class="d-inline">
-                                {{ deleteconnform.hidden_tag() }}
-                                {{ deleteconnform.submit(class="btn btn-danger") }}
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        {% endif %}
     </div>
-    
-    {% block scripts %}
-        <!--Scripts personalizados-->
-        <!--Editar conexión-->
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                var editButtons = document.querySelectorAll(".edit");
-                editButtons.forEach(function (button) {
-                    button.addEventListener("click", function () {
-                        const dbId = this.dataset.id;
-                        const nameconn = this.dataset.nameconn;
-                        const connuser = this.dataset.connuser;
-                        const connip = this.dataset.connip;
-                        const connport = this.dataset.connport;
-                        const conndbname = this.dataset.conndbname;
-        
-                        // Populate form fields with user information
-                        const modal = document.getElementById("editarConexionModal");
-                        modal.querySelector("#connection_name").value = nameconn;
-                        modal.querySelector("#conn_username").value = connuser;
-                        modal.querySelector("#conn_ip").value = connip;
-                        modal.querySelector("#conn_port").value = connport;
-                        modal.querySelector("#conn_dbname").value = conndbname;
+    {% else %}
+    <div class="p-5 text-center">
+        <i class="bi bi-database display-6 app-muted" aria-hidden="true"></i>
+        <p class="mt-3 mb-3">Todavía no hay conexiones guardadas.</p>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-crear-conexion">Crear la primera</button>
+    </div>
+    {% endif %}
+</div>
 
-                        // Set the form action URL to include the user ID
-                        const editForm = document.getElementById("editForm");
-                        editForm.action = "/admin/config_db/" + dbId;
-                    });
-                });
-            });
-        </script>
-        
-        <!-- Eliminar conexión -->
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                var deleteButtons = document.querySelectorAll(".delete-conn");
-                deleteButtons.forEach(function (button) {
-                    button.addEventListener("click", function () {
-                        var connId = this.dataset.id;
-        
-                        // Set the action attribute of the form
-                        document.querySelector("#delete-form").action = "/admin/config_db/delete_" + connId;
-                    });
-                });
-            });
-        </script>
-    {% endblock %}
+<div class="modal fade" id="modal-crear-conexion" tabindex="-1" aria-labelledby="modal-crear-conexion-titulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST" action="{{ url_for('databaseRoutes.create_conn') }}" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modal-crear-conexion-titulo">Nueva conexión</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">{{ conn_fields(createconnform) }}</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                {{ createconnform.submit(class="btn btn-primary") }}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="modal-editar-conexion" tabindex="-1" aria-labelledby="modal-editar-conexion-titulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modal-editar-conexion-titulo">Editar conexión</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">{{ conn_fields(editconnform) }}</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                {{ editconnform.submit(class="btn btn-primary") }}
+            </div>
+        </form>
+    </div>
+</div>
+
+{{ confirm_delete("modal-eliminar-conexion", "Eliminar conexión", "Se va a eliminar la conexión", deleteconnform) }}
 {% endblock %}

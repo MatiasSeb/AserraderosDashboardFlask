@@ -1,63 +1,48 @@
-{% extends 'admin/base.html' %}
-{% block title %}Datos{% endblock %}
+{% extends 'base.html' %}
+{% from 'utils/forms.html' import field, password %}
+{% block title %}Probar conexión{% endblock %}
+{% block main_class %}container py-4{% endblock %}
 
 {% block content %}
-<div class="container">
-  <h2 class="text-center mb-4">Probar una conexión</h2>
-
-  {% if not conns %}
-    <p class="text-center">
-      No hay conexiones guardadas.
-      <a href="{{ url_for('databaseRoutes.admin_config_dbconn') }}">Crea una</a> para empezar.
-    </p>
-  {% else %}
-    <form method="POST" action="{{ url_for('databaseRoutes.admin_config_data') }}" class="row g-3 justify-content-center">
-      {{ dbform.hidden_tag() }}
-      <div class="col-md-6">
-        {{ dbform.selected_conn.label(class="form-label") }}
-        {{ dbform.selected_conn(class="form-select") }}
-      </div>
-      <div class="col-md-4">
-        {{ dbform.db_pwd.label(class="form-label") }}
-        <div class="input-group">
-          {{ dbform.db_pwd(class="form-control", id="db_password", autocomplete="off") }}
-          <button class="btn btn-outline-secondary" type="button" id="togglePassword" aria-label="Mostrar contraseña">
-            <i class="fa fa-eye-slash" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-      <div class="col-md-2 d-flex align-items-end">
-        {{ dbform.submit(class="btn btn-primary w-100") }}
-      </div>
-    </form>
-  {% endif %}
-
-  {% if tables is not none %}
-    <h4 class="mt-5">Tablas en {{ selected.conn_dbname }}</h4>
-    {% if tables %}
-      <ul class="list-group">
-        {% for table in tables %}
-          <li class="list-group-item">{{ table }}</li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p>La base no tiene tablas todavía.</p>
-    {% endif %}
-  {% endif %}
+<div class="page-header">
+    <div>
+        <h1>Probar conexión</h1>
+        <p class="app-muted mb-0">Conéctate a una base guardada y mira qué tablas tiene. No cambia de dónde lee el dashboard.</p>
+    </div>
 </div>
 
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    const button = document.getElementById("togglePassword");
-    if (!button) return;
-    button.addEventListener("click", function () {
-      const input = document.getElementById("db_password");
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      button.innerHTML = show
-        ? '<i class="fa fa-eye" aria-hidden="true"></i>'
-        : '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
-    });
-  });
-</script>
+{% if not conns %}
+<div class="app-card p-5 text-center">
+    <i class="bi bi-plug display-6 app-muted" aria-hidden="true"></i>
+    <p class="mt-3 mb-3">No hay conexiones guardadas.</p>
+    <a class="btn btn-primary" href="{{ url_for('databaseRoutes.admin_config_dbconn') }}">Crear una conexión</a>
+</div>
+{% else %}
+<div class="app-card p-4 mb-4">
+    <form method="POST" action="{{ url_for('databaseRoutes.admin_config_data') }}" class="row g-3 align-items-end" novalidate>
+        {{ dbform.hidden_tag() }}
+        <div class="col-md-6">{{ field(dbform.selected_conn) }}</div>
+        <div class="col-md-4">{{ password(dbform.db_pwd, autocomplete="off") }}</div>
+        <div class="col-md-2 mb-3">{{ dbform.submit(class="btn btn-primary w-100") }}</div>
+    </form>
+</div>
+{% endif %}
+
+{% if tables is not none %}
+<section class="app-card" aria-labelledby="titulo-tablas">
+    <div class="app-card-header">
+        <h2 id="titulo-tablas">Tablas en {{ selected.conn_dbname }}</h2>
+        <span class="badge text-bg-light border">{{ tables|length }}</span>
+    </div>
+    <div class="app-card-body">
+        {% if tables %}
+        <ul class="list-group list-group-flush">
+            {% for table in tables %}<li class="list-group-item px-0"><i class="bi bi-table app-muted me-2" aria-hidden="true"></i>{{ table }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="app-muted mb-0">La base no tiene tablas todavía.</p>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
 {% endblock %}

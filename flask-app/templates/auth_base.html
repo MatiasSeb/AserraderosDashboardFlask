@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block body_class %}auth{% endblock %}
+{% block navbar %}{% endblock %}
+{% block main_class %}container px-3{% endblock %}
+{% block content %}
+<div class="app-card auth-card">
+    <div class="auth-marca mb-4"><i class="bi bi-tree-fill" aria-hidden="true"></i> Aserraderos</div>
+    {% block auth_content %}{% endblock %}
+</div>
+{% endblock %}

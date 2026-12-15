@@ -1,0 +1,49 @@
+{# Campos de formulario comunes. Los errores llegan como mensajes flash. #}
+{% macro field(f, help=None) -%}
+<div class="mb-3">
+    {{ f.label(class="form-label") }}
+    {% if f.type == 'SelectField' %}
+        {{ f(class="form-select", **kwargs) }}
+    {% else %}
+        {{ f(class="form-control", **kwargs) }}
+    {% endif %}
+    {% if help %}<div class="form-text">{{ help }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro password(f, help=None) -%}
+<div class="mb-3">
+    {{ f.label(class="form-label") }}
+    <div class="input-group">
+        {{ f(class="form-control", **kwargs) }}
+        <button class="btn btn-outline-secondary" type="button" data-toggle-pwd aria-label="Mostrar contraseña" aria-pressed="false">
+            <i class="bi bi-eye" aria-hidden="true"></i>
+        </button>
+    </div>
+    {% if help %}<div class="form-text">{{ help }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Modal de confirmación para borrar. El botón que lo abre lleva data-form-action. #}
+{% macro confirm_delete(id, title, text, form) -%}
+<div class="modal fade" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-titulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="{{ id }}-titulo">{{ title }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">{{ text }} <strong data-fill-text="nombre"></strong></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form method="POST" class="d-inline">
+                    {{ form.hidden_tag() }}
+                    {{ form.submit(class="btn btn-danger") }}
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
