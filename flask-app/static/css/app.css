@@ -1,0 +1,111 @@
+/* Tema común de la app. Los valores viven aquí, como variables, y las páginas
+   usan las clases de Bootstrap y estas variables en vez de colores sueltos. */
+:root {
+    --app-madera: #8a5a2b;
+    --app-madera-oscura: #5c3b1c;
+    --app-bosque: #1f3d2b;
+    --app-fondo: #f4f1ec;
+    --app-superficie: #ffffff;
+    --app-borde: #e3ddd3;
+    --app-texto-suave: #6c6459;
+    --app-radio: 0.75rem;
+    --app-sombra: 0 1px 2px rgba(31, 27, 22, 0.06), 0 4px 16px rgba(31, 27, 22, 0.05);
+
+    --app-ok: #2f855a;
+    --app-aviso: #c27c0e;
+    --app-falla: #c53030;
+    --app-quieto: #718096;
+
+    --bs-primary: var(--app-madera);
+    --bs-primary-rgb: 138, 90, 43;
+    --bs-link-color: var(--app-madera);
+    --bs-link-color-rgb: 138, 90, 43;
+    --bs-link-hover-color: var(--app-madera-oscura);
+    --bs-body-bg: var(--app-fondo);
+    --bs-border-radius: 0.5rem;
+    --bs-font-sans-serif: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body { background: var(--app-fondo); }
+
+.btn-primary {
+    --bs-btn-bg: var(--app-madera);
+    --bs-btn-border-color: var(--app-madera);
+    --bs-btn-hover-bg: var(--app-madera-oscura);
+    --bs-btn-hover-border-color: var(--app-madera-oscura);
+    --bs-btn-active-bg: var(--app-madera-oscura);
+    --bs-btn-active-border-color: var(--app-madera-oscura);
+    --bs-btn-disabled-bg: var(--app-madera);
+    --bs-btn-disabled-border-color: var(--app-madera);
+}
+.btn-outline-primary {
+    --bs-btn-color: var(--app-madera);
+    --bs-btn-border-color: var(--app-madera);
+    --bs-btn-hover-bg: var(--app-madera);
+    --bs-btn-hover-border-color: var(--app-madera);
+    --bs-btn-active-bg: var(--app-madera-oscura);
+    --bs-btn-active-border-color: var(--app-madera-oscura);
+}
+.form-control:focus, .form-select:focus {
+    border-color: var(--app-madera);
+    box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.app-navbar { background: var(--app-bosque); }
+.app-navbar .navbar-brand { font-weight: 600; letter-spacing: 0.01em; }
+
+.app-card {
+    background: var(--app-superficie);
+    border: 1px solid var(--app-borde);
+    border-radius: var(--app-radio);
+    box-shadow: var(--app-sombra);
+}
+.app-card-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 1rem 1.25rem 0.5rem;
+}
+.app-card-header h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+.app-card-body { padding: 0.75rem 1.25rem 1.25rem; }
+
+.app-muted { color: var(--app-texto-suave); }
+
+/* KPIs */
+.kpi { padding: 1rem 1.25rem; height: 100%; }
+.kpi-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--app-texto-suave); }
+.kpi-valor { font-size: 1.9rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 0.85rem; color: var(--app-texto-suave); }
+
+/* Estado de máquina */
+.estado { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 600; }
+.estado::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; }
+.estado-operando { color: var(--app-ok); }
+.estado-mantencion { color: var(--app-aviso); }
+.estado-alarma { color: var(--app-falla); }
+.estado-detenida { color: var(--app-quieto); }
+.estado-sin_datos { color: var(--app-quieto); }
+
+.maquina {
+    cursor: pointer; text-align: left; width: 100%;
+    padding: 0.9rem 1rem; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.maquina:hover { border-color: var(--app-madera); }
+.maquina:focus-visible { outline: 2px solid var(--app-madera); outline-offset: 2px; }
+.maquina.seleccionada { border-color: var(--app-madera); box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.25); }
+.maquina-nombre { font-weight: 600; }
+.maquina-datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem 0.75rem; font-size: 0.8rem; margin-top: 0.5rem; }
+.maquina-datos b { display: block; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.maquina-datos .alto { color: var(--app-falla); }
+.maquina-spark { height: 34px; margin-top: 0.4rem; }
+
+.en-vivo { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--app-texto-suave); }
+.en-vivo .punto { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--app-quieto); }
+.en-vivo.activo .punto { background: var(--app-ok); animation: latido 1.6s ease-in-out infinite; }
+.en-vivo.error .punto { background: var(--app-falla); }
+@keyframes latido { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .en-vivo.activo .punto { animation: none; } }
+
+.grafico { position: relative; height: 280px; }
+
+.alarma { display: flex; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--app-borde); }
+.alarma:last-child { border-bottom: 0; }
+.alarma .badge { align-self: flex-start; min-width: 4.5rem; }

@@ -4,13 +4,11 @@ from dotenv import load_dotenv
 from flask import Flask
 from flask_bcrypt import Bcrypt
 from flask_migrate import Migrate, upgrade
-from flask_socketio import SocketIO
 
 from config.extensions import db, login_manager
 from config.settings import database_url, planta_url, secret_key
 
 bcrypt = Bcrypt()
-socketio = SocketIO()
 migrate = Migrate()
 
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
@@ -34,7 +32,6 @@ def create_app(test_config=None):
     db.init_app(app)
     bcrypt.init_app(app)
     login_manager.init_app(app)
-    socketio.init_app(app)
     import models  # noqa: F401  registra los modelos para las migraciones
     import planta.models  # noqa: F401  tablas del aserradero (bind "planta")
     migrate.init_app(app, db, directory=MIGRATIONS_DIR)
@@ -51,8 +48,10 @@ def create_app(test_config=None):
     app.register_blueprint(databaseRoutes)
 
     from planta.cli import planta_cli
+    from planta.routes import plataforma
 
     app.register_blueprint(planta_cli)
+    app.register_blueprint(plataforma)
 
     if app.config["AUTO_MIGRATE"]:
         with app.app_context():

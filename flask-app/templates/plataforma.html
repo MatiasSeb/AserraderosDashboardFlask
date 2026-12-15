@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Planta en vivo{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Planta en vivo</h1>
+        <p class="app-muted mb-0" id="ultima-lectura">Cargando datos…</p>
+    </div>
+    <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+</div>
+
+{% if not con_datos %}
+<div class="app-card p-4 p-lg-5 text-center">
+    <i class="bi bi-database-x display-5 app-muted" aria-hidden="true"></i>
+    <h2 class="h4 mt-3">Todavía no hay datos de la planta</h2>
+    <p class="app-muted mx-auto" style="max-width: 36rem;">
+        Llena la base del aserradero con flask-db-datafaker y esta página se actualiza sola.
+        Desde la raíz del repo:
+    </p>
+    <pre class="d-inline-block text-start bg-light border rounded p-3 mb-0"><code>scripts/llenar_planta.sh --stream</code></pre>
+    <p class="app-muted small mt-3 mb-0">En Windows: <code>.\scripts\llenar_planta.ps1 -Stream</code></p>
+</div>
+{% else %}
+<div class="row g-3 mb-4" id="kpis">
+    <div class="col-6 col-xl-3"><div class="app-card kpi">
+        <div class="kpi-label">Máquinas operando</div>
+        <div class="kpi-valor" data-kpi="operando">–</div>
+        <div class="kpi-sub" data-kpi="operando-sub">&nbsp;</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="app-card kpi">
+        <div class="kpi-label">Volumen últimas 24 h</div>
+        <div class="kpi-valor" data-kpi="volumen">–</div>
+        <div class="kpi-sub" data-kpi="volumen-sub">&nbsp;</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="app-card kpi">
+        <div class="kpi-label">Rechazo promedio 24 h</div>
+        <div class="kpi-valor" data-kpi="rechazo">–</div>
+        <div class="kpi-sub">de la madera procesada</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="app-card kpi">
+        <div class="kpi-label">Alarmas abiertas</div>
+        <div class="kpi-valor" data-kpi="alarmas">–</div>
+        <div class="kpi-sub">sin resolver</div>
+    </div></div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <section class="app-card h-100" aria-labelledby="titulo-serie">
+            <div class="app-card-header flex-wrap">
+                <h2 id="titulo-serie">Tendencia</h2>
+                <div class="d-flex flex-wrap gap-2">
+                    <label class="visually-hidden" for="sel-maquina">Máquina</label>
+                    <select class="form-select form-select-sm w-auto" id="sel-maquina"></select>
+                    <label class="visually-hidden" for="sel-variable">Variable</label>
+                    <select class="form-select form-select-sm w-auto" id="sel-variable">
+                        {% for v in variables %}
+                        <option value="{{ v.clave }}" data-unidad="{{ v.unidad }}">{{ v.etiqueta }} ({{ v.unidad }})</option>
+                        {% endfor %}
+                    </select>
+                    <label class="visually-hidden" for="sel-ventana">Ventana</label>
+                    <select class="form-select form-select-sm w-auto" id="sel-ventana">
+                        {% for m in ventanas %}
+                        <option value="{{ m }}" {% if m == 60 %}selected{% endif %}>
+                            {% if m < 60 %}{{ m }} min{% else %}{{ m // 60 }} h{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="app-card-body">
+                <div class="grafico"><canvas id="grafico-serie" aria-label="Tendencia de la variable elegida" role="img"></canvas></div>
+            </div>
+        </section>
+    </div>
+    <div class="col-xl-4">
+        <section class="app-card h-100" aria-labelledby="titulo-alarmas">
+            <div class="app-card-header">
+                <h2 id="titulo-alarmas">Alarmas abiertas</h2>
+            </div>
+            <div class="app-card-body" id="lista-alarmas">
+                <p class="app-muted mb-0">Cargando…</p>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="mb-4" aria-labelledby="titulo-maquinas">
+    <h2 class="h5 mb-3" id="titulo-maquinas">Máquinas</h2>
+    <div class="row g-3" id="maquinas"></div>
+</section>
+
+<section class="app-card" aria-labelledby="titulo-produccion">
+    <div class="app-card-header">
+        <h2 id="titulo-produccion">Producción por hora (m³)</h2>
+    </div>
+    <div class="app-card-body">
+        <div class="grafico"><canvas id="grafico-produccion" aria-label="Volumen producido por hora" role="img"></canvas></div>
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if con_datos %}
+<script id="config-plataforma" type="application/json">{{ {
+    "umbrales": umbrales,
+    "urls": {
+        "resumen": url_for('plataforma.api_resumen'),
+        "serie": url_for('plataforma.api_serie'),
+        "produccion": url_for('plataforma.api_produccion'),
+        "alarmas": url_for('plataforma.api_alarmas'),
+    },
+    "intervalo_ms": 5000,
+} | tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/plataforma.js') }}"></script>
+{% endif %}
+{% endblock %}
