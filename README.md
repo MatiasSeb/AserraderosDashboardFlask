@@ -4,30 +4,35 @@
 Extesions used in this project:
 - SQL ORM: [Flask-SQLalchemy](https://flask-sqlalchemy.palletsprojects.com/en/3.1.x/)
 - User auth: [Flask-Login](https://flask-login.readthedocs.io/en/latest/)
-- Form integration & security: [Flask-WTF](https://flask-login.readthedocs.io/en/latest/)
-- Encrypting and hashing: [Flask-Bcrypt](https://flask-login.readthedocs.io/en/latest/)
+- Form integration & security: [Flask-WTF](https://flask-wtf.readthedocs.io/)
+- Encrypting and hashing: [Flask-Bcrypt](https://flask-bcrypt.readthedocs.io/)
 - Socket and Push events: [Flask-SocketIO](https://flask-socketio.readthedocs.io/en/latest)
 - Email-validator for WTForms: [email-validator](https://pypi.org/project/email-validator/)
-- Asynchrounous functions and calls: [asyncio](https://docs.python.org/3/library/asyncio.html#module-asyncio)
-- Package version control and environment manager for Python: [Pip-env](https://pipenv.readthedocs.io/es/latest/)
 - Environment configuration for Flask app: [python-dotenv](https://pypi.org/project/python-dotenv/)
-- Testing library: [PyTest]()
+- Testing library: [pytest](https://docs.pytest.org/)
 
-## Setting up the app
-First of all, you need to download the app, using:
-```
-$ git clone https://github.com/MatiasSeb/AserraderosDashboardFlask.git"
-```
-Inside of the folder where you want the app to be.
-Once you've downloaded/cloned it, you'll need to enter the terminal inside the app folder, to initialize pipenv shell, which will initialize the environment for the app, and install the packages needed for the app, using:
-```
-$ pipenv shell
-$ pipenv install
-```
-After installing the packages, you can run using the commands:
+## Cómo levantarla
 
-````
-flask run
-````
-or
+Necesitas Python 3.11 o más nuevo.
 
+```sh
+git clone https://github.com/MatiasSeb/AserraderosDashboardFlask.git
+cd AserraderosDashboardFlask/flask-app
+python -m venv .venv
+source .venv/bin/activate        # en Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # y pon una SECRET_KEY
+flask --app index run
+```
+
+Sin `DATABASE_URL`, la app guarda usuarios y conexiones en SQLite (`flask-app/instance/aserraderos.db`) y aplica las migraciones sola al arrancar. Para usar MySQL o MariaDB, pon por ejemplo `DATABASE_URL=mysql+pymysql://usuario:clave@localhost:3306/aserraderos_app` (la base debe existir).
+
+La primera vez que entras te pide crear el administrador.
+
+## Tests
+
+```sh
+cd flask-app
+pip install -r requirements-dev.txt
+python -m pytest
+```

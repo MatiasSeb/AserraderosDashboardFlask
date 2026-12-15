@@ -1,53 +1,65 @@
-from flask import Flask
 import os
-from config.database import create_engine, create_Database, db_url, db_usersdbname, load_dotenv
-from config.extensions import db, login_manager
-from flask_migrate import Migrate
+
+from dotenv import load_dotenv
+from flask import Flask
 from flask_bcrypt import Bcrypt
+from flask_migrate import Migrate, upgrade
 from flask_socketio import SocketIO
 
-#inits
-load_dotenv()
+from config.extensions import db, login_manager
+from config.settings import database_url, secret_key
+
 bcrypt = Bcrypt()
 socketio = SocketIO()
 migrate = Migrate()
 
-#app factory
-def create_app():
-    #init app and rest api
+MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
+
+
+def create_app(test_config=None):
+    """Crea la app. `test_config` reemplaza la configuración (tests)."""
+    load_dotenv()
     app = Flask(__name__)
-        
-    #configs
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
-    
-    #database setups
-    engine = create_engine(db_url + db_usersdbname)
-    create_Database(engine, db_usersdbname)
-    app.config['SQLALCHEMY_DATABASE_URI']=db_url + db_usersdbname
-    app.config['SQLALCHEMY_POOL_SIZE'] = 10  # Set the maximum number of connections in the pool
-    app.config['SQLALCHEMY_POOL_RECYCLE'] = 3600  # Set the maximum age of a connection in the pool (in seconds)
-    app.config['SQLALCHEMY_POOL_TIMEOUT'] = 30 
-    
-    #init extensions
+
+    app.config.from_mapping(
+        SECRET_KEY=secret_key(),
+        SQLALCHEMY_DATABASE_URI=database_url(app.instance_path),
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
+        AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") != "0",
+    )
+    if test_config:
+        app.config.update(test_config)
+
     db.init_app(app)
     bcrypt.init_app(app)
     login_manager.init_app(app)
     socketio.init_app(app)
-    #init migrate
-    import models
-    migrate.init_app(app, db)
-    
-    #login configurations
-    login_manager.session_protection = "strong"
-    login_manager.login_view = 'userRoutes.login'
-    
+    import models  # noqa: F401  registra los modelos para las migraciones
+    migrate.init_app(app, db, directory=MIGRATIONS_DIR)
 
-    #RUTAS
-    with app.app_context():
-        from routes.userRoute import userRoutes
-        from routes.databaseRoute import databaseRoutes
-        app.register_blueprint(userRoutes)
-        app.register_blueprint(databaseRoutes)
-    
+    login_manager.session_protection = "strong"
+    login_manager.login_view = "userRoutes.login"
+    login_manager.login_message = "Inicia sesión para continuar."
+    login_manager.login_message_category = "warning"
+
+    from routes.databaseRoute import databaseRoutes
+    from routes.userRoute import userRoutes
+
+    app.register_blueprint(userRoutes)
+    app.register_blueprint(databaseRoutes)
+
+    if app.config["AUTO_MIGRATE"]:
+        with app.app_context():
+            upgrade(directory=MIGRATIONS_DIR)
+            seed_defaults()
+
     return app
 
+
+def seed_defaults():
+    """Roles y ajustes que la app necesita para funcionar."""
+    from models.settingModels import GlobalSettings
+    from models.userModels import Role
+
+    Role.seed()
+    GlobalSettings.initialize_settings()

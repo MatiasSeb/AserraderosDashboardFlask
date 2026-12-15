@@ -1,21 +1,12 @@
-{% block messages %}
-    {% if status == success %}
-    <div id="alerts-container" class="container mt-3 position-relative">
-        {% for message in messages %}
-        <div class="alert alert-primary position-absolute start-0" role="alert">
-            {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-        {% endfor %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="container mt-3" id="alerts-container">
+    {% for category, message in messages %}
+    <div class="alert alert-{{ 'info' if category == 'message' else category }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
     </div>
-    {% elif status == error %}
-    <div id="alerts-container" class="container mt-3 position-relative">
-        {% for message in messages %}
-        <div class="alert alert-primary position-absolute start-0" role="alert">
-            {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
-{% endblock%}
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
