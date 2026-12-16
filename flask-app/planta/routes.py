@@ -1,9 +1,12 @@
 import csv
 import io
+import json
 import re
+import threading
+import time
 import unicodedata
 
-from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, stream_with_context
 from flask_login import current_user, login_required
 from flask_wtf.csrf import CSRFError, generate_csrf, validate_csrf
 from wtforms import ValidationError
@@ -151,6 +154,81 @@ def api_reconocer_alarma(alarma_id):
 @login_required
 def api_cerrar_alarma(alarma_id):
     return _gestionar(alarma_id, CERRADA)
+
+
+# --- Eventos en vivo (SSE) ----------------------------------------------------
+# Cada pestaña abierta mantiene una conexión y ocupa un hilo del servidor
+# mientras dure, así que hay un tope por proceso (PLANTA_SSE_MAX). Pasado el
+# tope, o con 0, la página vuelve a consultar cada 5 s como antes. Cada
+# conexión se corta sola a los PLANTA_SSE_DURACION_S y el navegador reconecta,
+# así un hilo nunca queda tomado para siempre.
+LATIDO_S = 15
+
+
+def _cupos():
+    maximo = current_app.config.get("PLANTA_SSE_MAX", 4)
+    cupos = current_app.extensions.get("planta_sse")
+    if cupos is None or cupos[0] != maximo:
+        cupos = (maximo, threading.BoundedSemaphore(maximo) if maximo > 0 else None)
+        current_app.extensions["planta_sse"] = cupos
+    return cupos[1]
+
+
+def _evento(nombre, datos):
+    return f"event: {nombre}\ndata: {json.dumps(datos, separators=(',', ':'))}\n\n"
+
+
+@plataforma.route("/api/planta/eventos")
+@login_required
+def api_eventos():
+    cupos = _cupos()
+    if cupos is None or not cupos.acquire(blocking=False):
+        return jsonify({"error": "Sin cupo para eventos en vivo; la página consulta cada 5 s."}), 503
+    intervalo = current_app.config.get("PLANTA_SSE_INTERVALO_S", 2)
+    duracion = current_app.config.get("PLANTA_SSE_DURACION_S", 300)
+    liberado = []
+
+    def liberar():
+        # Puede llamarse dos veces (fin del generador y cierre de la respuesta);
+        # el cupo se devuelve una sola. call_on_close cubre el caso en que el
+        # cliente se va antes de que el generador alcance a partir.
+        if not liberado:
+            liberado.append(True)
+            cupos.release()
+
+    def generar():
+        try:
+            yield "retry: 3000\n\n"
+            anterior = None
+            ultimo_envio = time.monotonic()
+            fin = ultimo_envio + duracion
+            while time.monotonic() < fin:
+                try:
+                    actual = queries.firma_cacheada(intervalo)
+                except SQLAlchemyError:
+                    current_app.logger.exception("No se pudo leer la firma de la planta")
+                    actual = None
+                    yield _evento("error", {"error": "No se pudo leer la base del aserradero."})
+                    ultimo_envio = time.monotonic()
+                if actual is not None and actual != anterior:
+                    yield _evento("cambio", actual)
+                    anterior = actual
+                    ultimo_envio = time.monotonic()
+                elif time.monotonic() - ultimo_envio >= LATIDO_S:
+                    # Un comentario mantiene viva la conexión y deja ver si el cliente se fue.
+                    yield ": latido\n\n"
+                    ultimo_envio = time.monotonic()
+                time.sleep(intervalo)
+        finally:
+            liberar()
+
+    respuesta = Response(
+        stream_with_context(generar()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+    respuesta.call_on_close(liberar)
+    return respuesta
 
 
 @plataforma.errorhandler(CSRFError)

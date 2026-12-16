@@ -46,7 +46,7 @@ def planta(app):
 
 
 RUTAS = ["/plataforma", "/api/planta/resumen", "/api/planta/produccion", "/api/planta/alarmas",
-         "/api/planta/serie?maquina_id=1&variable=rpm&minutos=60"]
+         "/api/planta/serie?maquina_id=1&variable=rpm&minutos=60", "/api/planta/eventos"]
 
 
 @pytest.mark.parametrize("ruta", RUTAS)
@@ -260,3 +260,55 @@ def test_csv_no_ejecuta_formulas(app, admin_client, planta):
     import csv
     filas = list(csv.reader(texto.get_data(as_text=True).lstrip("\ufeff").splitlines(), delimiter=";"))
     assert filas[1][1] == "'=HYPERLINK(\"x\")"
+
+
+def _eventos(texto):
+    """[(nombre, datos)] de un flujo SSE."""
+    import json
+
+    salida = []
+    for bloque in texto.split("\n\n"):
+        lineas = dict(l.split(": ", 1) for l in bloque.splitlines() if ": " in l and not l.startswith(":"))
+        if "event" in lineas:
+            salida.append((lineas["event"], json.loads(lineas["data"])))
+    return salida
+
+
+def test_eventos_avisa_cambios(app, admin_client, planta):
+    app.config.update(PLANTA_SSE_INTERVALO_S=0.05, PLANTA_SSE_DURACION_S=0.4)
+    resp = admin_client.get("/api/planta/eventos")
+    assert resp.status_code == 200
+    assert resp.mimetype == "text/event-stream"
+    assert resp.headers["Cache-Control"] == "no-cache"
+    texto = resp.get_data(as_text=True)
+    assert texto.startswith("retry: 3000")
+    eventos = _eventos(texto)
+    # Sin cambios en la base, un solo aviso con el estado inicial.
+    assert [e[0] for e in eventos] == ["cambio"]
+    assert eventos[0][1]["alarmas_abiertas"] == 1
+    assert eventos[0][1]["ultima_lectura"].endswith("Z")
+
+
+def test_eventos_ven_alarma_cerrada(app, admin_client, planta):
+    app.config.update(PLANTA_SSE_INTERVALO_S=0.05, PLANTA_SSE_DURACION_S=0.3)
+    antes = _eventos(admin_client.get("/api/planta/eventos").get_data(as_text=True))[-1][1]
+    admin_client.post(f"/api/planta/alarmas/{_alarma_abierta(app)}/cerrar")
+    despues = _eventos(admin_client.get("/api/planta/eventos").get_data(as_text=True))[-1][1]
+    assert despues["alarmas_abiertas"] == antes["alarmas_abiertas"] - 1
+    assert despues["gestiones"] != antes["gestiones"]
+
+
+def test_eventos_sin_cupo(app, admin_client, planta):
+    app.config["PLANTA_SSE_MAX"] = 0
+    assert admin_client.get("/api/planta/eventos").status_code == 503
+
+
+def test_eventos_devuelven_el_cupo(app, admin_client, planta):
+    app.config.update(PLANTA_SSE_MAX=1, PLANTA_SSE_INTERVALO_S=0.05, PLANTA_SSE_DURACION_S=0.1)
+    # Una conexión que se cierra sin leer nada también devuelve su cupo.
+    abierta = admin_client.get("/api/planta/eventos", buffered=False)
+    assert abierta.status_code == 200
+    assert admin_client.get("/api/planta/eventos").status_code == 503
+    abierta.close()
+    for _ in range(3):
+        assert admin_client.get("/api/planta/eventos").status_code == 200

@@ -5,14 +5,17 @@ devuelven en ISO con "Z" para que el navegador las muestre en hora local.
 Las agregaciones se hacen en Python para que sirvan igual en SQLite, MySQL
 y PostgreSQL.
 """
+import threading
+import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
+from flask import current_app
 from sqlalchemy import func, select
 
 from config.extensions import db
 from models.alarmaModels import CERRADA, RECONOCIDA, GestionAlarma
-from planta.models import Alarma, Lectura, Linea, Maquina, Produccion
+from planta.models import BIND, Alarma, Lectura, Linea, Maquina, Produccion
 
 VARIABLES = OrderedDict(
     [
@@ -263,4 +266,50 @@ def gestionar_alarma(alarma_id, accion, usuario_id, usuario_nombre, nota=None):
     if accion == CERRADA:
         alarma.resuelta = True
     s.commit()
+    olvidar_firma()
     return _alarma_dict(alarma, maquina, _gestiones([alarma_id]).get(alarma_id, {}))
+
+
+# --- Firma para los eventos en vivo -----------------------------------------
+# Un resumen barato de "qué cambió" (máximos por clave primaria y alarmas
+# abiertas). Cada conexión de /api/planta/eventos la compara con la anterior;
+# se cachea por proceso para que muchas pestañas abiertas hagan una sola
+# consulta cada pocos segundos.
+def firma():
+    # Conexiones nuevas (no la sesión) para no quedar mirando una foto vieja de
+    # la base en MySQL con REPEATABLE READ.
+    with db.engines[BIND].connect() as c:
+        lectura = c.execute(select(func.max(Lectura.id), func.max(Lectura.registrado_en))).one()
+        produccion = c.execute(select(func.max(Produccion.id))).scalar()
+        alarmas_fila = c.execute(
+            select(func.max(Alarma.id), func.count()).select_from(Alarma).where(Alarma.resuelta.is_(False))
+        ).one()
+    with db.engine.connect() as c:
+        gestion = c.execute(select(func.max(GestionAlarma.id))).scalar()
+    return {
+        "lecturas": lectura[0],
+        "ultima_lectura": iso(lectura[1]),
+        "produccion": produccion,
+        "alarma_max": alarmas_fila[0],
+        "alarmas_abiertas": alarmas_fila[1],
+        "gestiones": gestion,
+    }
+
+
+def _cache_firma():
+    return current_app.extensions.setdefault("planta_firma", {"lock": threading.Lock(), "valor": None, "en": 0.0})
+
+
+def firma_cacheada(segundos):
+    cache = _cache_firma()
+    with cache["lock"]:
+        if cache["valor"] is None or time.monotonic() - cache["en"] >= segundos:
+            cache["valor"] = firma()
+            cache["en"] = time.monotonic()
+        return cache["valor"]
+
+
+def olvidar_firma():
+    cache = _cache_firma()
+    with cache["lock"]:
+        cache["valor"] = None

@@ -1,4 +1,5 @@
-// Dashboard de la planta: consulta la API cada pocos segundos y redibuja.
+// Dashboard de la planta. Escucha /api/planta/eventos (SSE) y redibuja cuando
+// cambia algo; si no hay eventos en vivo, consulta la API cada pocos segundos.
 // Todo el texto que viene de la base se pone con textContent, nunca como HTML.
 (function () {
     "use strict";
@@ -31,6 +32,7 @@
     const enVivo = $("en-vivo");
 
     let maquinaElegida = null;
+    let modo = "polling";
     let graficoSerie = null;
     let graficoProduccion = null;
     const sparks = new Map();
@@ -79,7 +81,8 @@
         set("volumen-sub", `${num.format(k.troncos_24h)} troncos`);
         set("rechazo", k.rechazo_24h_pct === null ? "–" : `${num.format(k.rechazo_24h_pct)} %`);
         set("alarmas", String(k.alarmas_abiertas));
-        $("ultima-lectura").textContent = `Última lectura ${hace(datos.ultima_lectura)} · se actualiza cada ${config.intervalo_ms / 1000} s`;
+        const refresco = modo === "push" ? "se actualiza al llegar datos" : `se actualiza cada ${config.intervalo_ms / 1000} s`;
+        $("ultima-lectura").textContent = `Última lectura ${hace(datos.ultima_lectura)} · ${refresco}`;
     }
 
     function dato(etiqueta, valor, unidad, umbral) {
@@ -343,25 +346,68 @@
 
     // --- Ciclo -------------------------------------------------------------
     let ocupado = false;
+    let pendiente = false;
     async function ciclo() {
-        if (ocupado || document.hidden) return;
+        if (document.hidden) return;
+        if (ocupado) {
+            // Llegó un cambio mientras se dibujaba: se repite al terminar.
+            pendiente = true;
+            return;
+        }
         ocupado = true;
         try {
             const resumen = await pedir(config.urls.resumen);
             pintarKpis(resumen);
             pintarMaquinas(resumen.maquinas);
             await Promise.all([actualizarSerie(), actualizarProduccion(), actualizarAlarmas()]);
-            estadoConexion("activo", `En vivo · ${hora.format(new Date())}`);
+            const etiqueta = modo === "push" ? "En vivo" : "Actualizado";
+            estadoConexion("activo", `${etiqueta} · ${hora.format(new Date())}`);
         } catch (err) {
             console.error(err);
             estadoConexion("error", "Sin conexión con la base, reintentando");
         } finally {
             ocupado = false;
+            if (pendiente) {
+                pendiente = false;
+                ciclo();
+            }
         }
     }
 
     function refrescar() {
         ciclo();
+    }
+
+    // --- Eventos en vivo ----------------------------------------------------
+    // Con SSE la página pide datos solo cuando el servidor avisa un cambio, más
+    // una pasada lenta de respaldo. Si el servidor no da cupo (503) o el
+    // navegador no soporta EventSource, se queda consultando cada 5 s y vuelve
+    // a intentar los eventos en un rato.
+    const RESPALDO_MS = 30000;
+    const REINTENTO_SSE_MS = 60000;
+    let reloj = null;
+
+    function consultarCada(ms) {
+        clearInterval(reloj);
+        reloj = setInterval(ciclo, ms);
+    }
+
+    function escuchar() {
+        if (!window.EventSource || !config.urls.eventos) return;
+        const fuente = new EventSource(config.urls.eventos);
+        fuente.addEventListener("open", () => {
+            modo = "push";
+            consultarCada(RESPALDO_MS);
+        });
+        fuente.addEventListener("cambio", () => ciclo());
+        fuente.addEventListener("error", () => {
+            // Mientras reconecta (readyState CONNECTING) se consulta como antes.
+            modo = "polling";
+            consultarCada(config.intervalo_ms);
+            if (fuente.readyState === EventSource.CLOSED) {
+                setTimeout(escuchar, REINTENTO_SSE_MS);
+            }
+        });
     }
 
     selMaquina.addEventListener("change", () => elegirMaquina(selMaquina.value));
@@ -370,5 +416,6 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ciclo(); });
 
     ciclo();
-    setInterval(ciclo, config.intervalo_ms);
+    consultarCada(config.intervalo_ms);
+    escuchar();
 })();
