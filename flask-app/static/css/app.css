@@ -105,6 +105,12 @@ body { background: var(--app-fondo); }
 @media (prefers-reduced-motion: reduce) { .en-vivo.activo .punto { animation: none; } }
 
 .grafico { position: relative; height: 280px; }
+/* Gráfico que llena el alto de su tarjeta (la tendencia se estira hasta el alto de
+   las alarmas). El canvas va en absoluto para que su tamaño no empuje la tarjeta. */
+.tarjeta-llena { display: flex; flex-direction: column; }
+.tarjeta-llena > .app-card-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+.grafico-llena { position: relative; flex: 1 1 auto; min-height: 280px; }
+.grafico-llena > canvas { position: absolute; inset: 0; }
 
 .alarma { display: flex; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--app-borde); }
 .alarma:last-child { border-bottom: 0; }
