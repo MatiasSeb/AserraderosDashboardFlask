@@ -50,16 +50,32 @@ def hay_datos():
 
 
 def ultimas_lecturas():
-    """Última lectura de cada máquina, por id."""
-    ultimo = select(func.max(Lectura.id)).group_by(Lectura.maquina_id).scalar_subquery()
-    filas = _session().execute(select(Lectura).where(Lectura.id.in_(ultimo))).scalars()
+    """Última lectura de cada máquina según registrado_en.
+
+    No se usa el id más alto porque un generador (por ejemplo el stream de
+    datafaker) puede insertar filas con fechas anteriores a las que ya hay.
+    Si dos lecturas empatan en fecha, gana la de id más alto.
+    """
+    ultima = (
+        select(Lectura.maquina_id, func.max(Lectura.registrado_en).label("fin"))
+        .group_by(Lectura.maquina_id)
+        .subquery()
+    )
+    filas = _session().execute(
+        select(Lectura)
+        .join(ultima, (Lectura.maquina_id == ultima.c.maquina_id) & (Lectura.registrado_en == ultima.c.fin))
+        .order_by(Lectura.id)
+    ).scalars()
     return {lectura.maquina_id: lectura for lectura in filas}
 
 
 def spark(maquina_id, variable, puntos=SPARK_PUNTOS):
     columna = VARIABLES[variable]["columna"]
     filas = _session().execute(
-        select(columna).where(Lectura.maquina_id == maquina_id).order_by(Lectura.id.desc()).limit(puntos)
+        select(columna)
+        .where(Lectura.maquina_id == maquina_id)
+        .order_by(Lectura.registrado_en.desc(), Lectura.id.desc())
+        .limit(puntos)
     ).scalars()
     return list(reversed([round(v, 2) for v in filas]))
 

@@ -95,7 +95,7 @@ body { background: var(--app-fondo); }
 .maquina-datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem 0.75rem; font-size: 0.8rem; margin-top: 0.5rem; }
 .maquina-datos b { display: block; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .maquina-datos .alto { color: var(--app-falla); }
-.maquina-spark { height: 34px; margin-top: 0.4rem; }
+.maquina-spark { position: relative; height: 34px; margin-top: 0.4rem; }
 
 .en-vivo { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--app-texto-suave); }
 .en-vivo .punto { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--app-quieto); }

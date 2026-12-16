@@ -134,3 +134,20 @@ def test_alarmas(admin_client, planta):
 def test_pasarela_links_to_dashboard(admin_client):
     html = admin_client.get("/pasarela").get_data(as_text=True)
     assert "/plataforma" in html
+
+
+def test_ultima_lectura_es_la_mas_reciente_aunque_llegue_antes(app, admin_client, planta):
+    """El stream de datafaker puede insertar filas con fechas anteriores a las que ya hay."""
+    with app.app_context():
+        atrasada = Lectura(maquina_id=planta["sierra"], registrado_en=_ahora() - timedelta(minutes=10), rpm=1,
+                           temperatura_c=1, vibracion_mm_s=1, corriente_a=1, velocidad_corte_m_min=1,
+                           estado="detenida")
+        db.session.add(atrasada)
+        db.session.commit()
+
+    sierra = next(m for m in admin_client.get("/api/planta/resumen").get_json()["maquinas"]
+                  if m["id"] == planta["sierra"])
+    assert sierra["ultima"]["estado"] == "operando"
+    assert sierra["ultima"]["rpm"] == 939
+    assert sierra["spark"][-1] == 939
+    assert 1 not in sierra["spark"][-5:]
