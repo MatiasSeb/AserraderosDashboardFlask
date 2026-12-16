@@ -10,7 +10,7 @@ Para probarla sin una planta de verdad, se llena con datos realistas usando [fla
 
 ![Dashboard de planta en vivo con datos de flask-db-datafaker 1.2](docs/img/plataforma.png)
 
-<sub>La página <code>/plataforma</code> con los datos del plan de ejemplo (flask-db-datafaker 1.2, con <code>--stream</code>).</sub>
+<sub>La página <code>/plataforma</code> con los datos del plan de ejemplo (flask-db-datafaker 1.2, con <code>--stream</code>), recibiendo eventos en vivo y con una alarma ya reconocida.</sub>
 
 ## Lo más rápido: Docker
 

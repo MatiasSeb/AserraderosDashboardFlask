@@ -335,7 +335,7 @@
     }
 
     async function actualizarAlarmas() {
-        const datos = await pedir(config.urls.alarmas, { abiertas: 1, limite: 8 });
+        const datos = await pedir(config.urls.alarmas, { abiertas: 1, limite: 6 });
         const cont = $("lista-alarmas");
         if (!datos.alarmas.length) {
             cont.replaceChildren(el("p", "app-muted mb-0", "No hay alarmas abiertas."));
