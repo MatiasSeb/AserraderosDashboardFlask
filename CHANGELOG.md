@@ -14,6 +14,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Licencia MIT, plantillas de issues y PR, guía para contribuir y política de seguridad.
 
 ### Cambiado
+- El plan de datafaker le da a cada máquina su propia señal (`group_by`) y pide flask-db-datafaker 1.2 o más nuevo, que además escribe las fechas en UTC y hace que el stream continúe los datos que ya hay.
 - Diseño común para todas las páginas (`base.html` y `app.css`), sin jQuery ni Font Awesome.
 - SQLite por defecto: la app arranca sin configurar nada y aplica las migraciones sola.
 - `DATABASE_URL` reemplaza las variables `DB_*` (que siguen funcionando). PyMySQL reemplaza a mysqlclient.

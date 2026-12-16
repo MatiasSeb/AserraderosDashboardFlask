@@ -24,7 +24,7 @@ CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "8", "
 
 FROM app AS datos
 USER root
-RUN pip install "flask-db-datafaker>=1.1,<2"
+RUN pip install "flask-db-datafaker>=1.2,<2"
 COPY datafaker/ /app/datafaker/
 COPY scripts/llenar_planta.sh /app/scripts/llenar_planta.sh
 USER app

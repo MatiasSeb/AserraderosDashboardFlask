@@ -72,7 +72,7 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: flask-app/requirements*.txt
-      - run: pip install -r flask-app/requirements.txt flask-db-datafaker
+      - run: pip install -r flask-app/requirements.txt "flask-db-datafaker>=1.2,<2"
       - run: scripts/llenar_planta.sh
       - name: Revisar los datos
         working-directory: flask-app

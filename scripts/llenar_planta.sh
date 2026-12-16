@@ -22,7 +22,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PLAN="$ROOT/datafaker/plan.toml"
 
 if ! command -v datafaker >/dev/null 2>&1; then
-  echo "Falta datafaker. Instálalo con: pipx install flask-db-datafaker" >&2
+  echo "Falta datafaker. Instálalo con: pipx install 'flask-db-datafaker>=1.2'" >&2
   exit 1
 fi
 
