@@ -115,9 +115,13 @@
                 dato("Vibración", u.vibracion_mm_s, "mm/s", config.umbrales.vibracion_mm_s),
             );
             boton.append(grid);
-            const canvas = el("canvas", "maquina-spark");
+            // Chart.js con responsive necesita un contenedor propio de alto fijo;
+            // si el canvas cuelga directo de la tarjeta, la agranda en cada redibujo.
+            const caja = el("div", "maquina-spark");
+            const canvas = el("canvas");
             canvas.setAttribute("aria-hidden", "true");
-            boton.append(canvas);
+            caja.append(canvas);
+            boton.append(caja);
             boton.append(el("div", "small app-muted mt-1", hace(u.registrado_en)));
             requestAnimationFrame(() => dibujarSpark(m.id, canvas, m.spark));
         } else {

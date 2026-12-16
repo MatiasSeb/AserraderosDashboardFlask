@@ -20,6 +20,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Puerto de conexión de hasta 5 dígitos.
 
 ### Arreglado
+- Las mini curvas de las máquinas en `/plataforma` crecían sin fin y estiraban la página en cada refresco.
+- La última lectura y la mini curva de cada máquina se toman por fecha y no por id, así no se confunden si llegan filas con fechas anteriores (como las que manda el stream de datafaker).
 - La app no arrancaba: rutas con `await`, respuestas mal armadas, modelos con métodos inexistentes y conexión a MySQL al importar.
 - Consultas armadas con f-strings (riesgo de inyección SQL).
 - Errores de formularios que nunca se mostraban; ahora llegan como mensajes.
