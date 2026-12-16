@@ -1,7 +1,10 @@
-from flask import Blueprint, abort, jsonify, render_template, request
-from flask_login import login_required
+from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from flask_login import current_user, login_required
+from flask_wtf.csrf import CSRFError, generate_csrf, validate_csrf
+from wtforms import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from models.alarmaModels import CERRADA, RECONOCIDA
 from planta import queries
 
 plataforma = Blueprint("plataforma", __name__)
@@ -23,6 +26,7 @@ def dashboard():
         variables=variables,
         umbrales=queries.UMBRALES,
         ventanas=VENTANAS_MIN,
+        csrf_token=generate_csrf() if con_datos else None,
     )
 
 
@@ -56,6 +60,48 @@ def api_alarmas():
     abiertas = request.args.get("abiertas", "1") == "1"
     limite = min(max(request.args.get("limite", 10, type=int), 1), 100)
     return jsonify({"alarmas": queries.alarmas(abiertas, limite)})
+
+
+def _revisar_csrf():
+    """Las acciones que cambian datos piden el token CSRF en la cabecera X-CSRFToken."""
+    if not current_app.config.get("WTF_CSRF_ENABLED", True):
+        return
+    try:
+        validate_csrf(request.headers.get("X-CSRFToken"))
+    except ValidationError as exc:
+        raise CSRFError(str(exc)) from exc
+
+
+def _gestionar(alarma_id, accion):
+    _revisar_csrf()
+    datos = request.get_json(silent=True) or {}
+    nota = datos.get("nota")
+    if nota is not None and not isinstance(nota, str):
+        abort(400)
+    try:
+        alarma = queries.gestionar_alarma(alarma_id, accion, current_user._id, current_user.username, nota)
+    except queries.AlarmaNoEncontrada:
+        return jsonify({"error": "No existe esa alarma."}), 404
+    except queries.AlarmaYaGestionada as exc:
+        return jsonify({"error": str(exc)}), 409
+    return jsonify({"alarma": alarma})
+
+
+@plataforma.route("/api/planta/alarmas/<int:alarma_id>/reconocer", methods=["POST"])
+@login_required
+def api_reconocer_alarma(alarma_id):
+    return _gestionar(alarma_id, RECONOCIDA)
+
+
+@plataforma.route("/api/planta/alarmas/<int:alarma_id>/cerrar", methods=["POST"])
+@login_required
+def api_cerrar_alarma(alarma_id):
+    return _gestionar(alarma_id, CERRADA)
+
+
+@plataforma.errorhandler(CSRFError)
+def error_csrf(exc):
+    return jsonify({"error": "La sesión del formulario expiró; recarga la página."}), 400
 
 
 @plataforma.errorhandler(SQLAlchemyError)

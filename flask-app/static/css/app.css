@@ -115,6 +115,9 @@ body { background: var(--app-fondo); }
 .alarma { display: flex; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--app-borde); }
 .alarma:last-child { border-bottom: 0; }
 .alarma .badge { align-self: flex-start; min-width: 4.5rem; }
+.alarma-vista { color: var(--app-ok); }
+.alarma-acciones { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
+.alarma-acciones .btn { --bs-btn-padding-y: 0.1rem; --bs-btn-padding-x: 0.5rem; --bs-btn-font-size: 0.78rem; }
 
 /* Páginas de acceso (login y primer registro) */
 .auth {

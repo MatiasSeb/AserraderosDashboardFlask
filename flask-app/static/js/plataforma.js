@@ -235,6 +235,101 @@
     }
 
     // --- Alarmas ------------------------------------------------------------
+    // Cerrar pide una segunda confirmación en el mismo botón (sin diálogos del
+    // navegador). Se recuerda qué alarma está confirmando para que el refresco
+    // no la pierda.
+    let confirmando = null;
+    let confirmandoHasta = 0;
+
+    function urlAccion(plantilla, id) {
+        return plantilla.replace(/\/0\/(reconocer|cerrar)$/, `/${id}/$1`);
+    }
+
+    async function enviarAccion(plantilla, id) {
+        const resp = await fetch(urlAccion(plantilla, id), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRFToken": config.csrf },
+            body: "{}",
+        });
+        if (resp.redirected || resp.status === 401) {
+            window.location.reload();
+            return;
+        }
+        if (!resp.ok && resp.status !== 409) {
+            const datos = await resp.json().catch(() => ({}));
+            throw new Error(datos.error || `HTTP ${resp.status}`);
+        }
+    }
+
+    function botonAccion(texto, clase, alHacer) {
+        const b = el("button", `btn btn-sm ${clase}`, texto);
+        b.type = "button";
+        b.addEventListener("click", async () => {
+            b.disabled = true;
+            try {
+                await alHacer();
+            } catch (err) {
+                console.error(err);
+                b.disabled = false;
+                b.textContent = "No se pudo, reintentar";
+                return;
+            }
+            refrescar();
+        });
+        return b;
+    }
+
+    function filaAlarma(a) {
+        const fila = el("div", "alarma");
+        fila.append(el("span", `badge ${SEVERIDAD_CLASE[a.severidad] || "text-bg-secondary"}`, a.severidad));
+        const texto = el("div", "flex-grow-1");
+        texto.append(el("div", "fw-semibold", a.mensaje));
+        texto.append(el("div", "small app-muted", `${a.maquina} · ${a.codigo} · ${hace(a.registrado_en)}`));
+        if (a.reconocida) {
+            texto.append(el("div", "small alarma-vista", `Vista por ${a.reconocida.por} · ${hace(a.reconocida.en)}`));
+        }
+
+        const acciones = el("div", "alarma-acciones");
+        if (!a.reconocida) {
+            acciones.append(botonAccion("Reconocer", "btn-outline-secondary", () => enviarAccion(config.urls.reconocer, a.id)));
+        }
+        const pidiendo = confirmando === a.id && Date.now() < confirmandoHasta;
+        const cerrar = el("button", `btn btn-sm ${pidiendo ? "btn-danger" : "btn-outline-danger"}`, pidiendo ? "¿Cerrar? Sí" : "Cerrar");
+        cerrar.type = "button";
+        cerrar.addEventListener("click", async () => {
+            if (!(confirmando === a.id && Date.now() < confirmandoHasta)) {
+                confirmando = a.id;
+                confirmandoHasta = Date.now() + 5000;
+                cerrar.className = "btn btn-sm btn-danger";
+                cerrar.textContent = "¿Cerrar? Sí";
+                setTimeout(() => {
+                    if (confirmando === a.id && Date.now() >= confirmandoHasta) {
+                        confirmando = null;
+                        cerrar.className = "btn btn-sm btn-outline-danger";
+                        cerrar.textContent = "Cerrar";
+                    }
+                }, 5100);
+                return;
+            }
+            confirmando = null;
+            cerrar.disabled = true;
+            try {
+                await enviarAccion(config.urls.cerrar, a.id);
+            } catch (err) {
+                console.error(err);
+                cerrar.disabled = false;
+                cerrar.textContent = "No se pudo, reintentar";
+                return;
+            }
+            refrescar();
+        });
+        acciones.append(cerrar);
+        texto.append(acciones);
+        fila.append(texto);
+        return fila;
+    }
+
     async function actualizarAlarmas() {
         const datos = await pedir(config.urls.alarmas, { abiertas: 1, limite: 8 });
         const cont = $("lista-alarmas");
@@ -242,15 +337,7 @@
             cont.replaceChildren(el("p", "app-muted mb-0", "No hay alarmas abiertas."));
             return;
         }
-        cont.replaceChildren(...datos.alarmas.map((a) => {
-            const fila = el("div", "alarma");
-            fila.append(el("span", `badge ${SEVERIDAD_CLASE[a.severidad] || "text-bg-secondary"}`, a.severidad));
-            const texto = el("div");
-            texto.append(el("div", "fw-semibold", a.mensaje));
-            texto.append(el("div", "small app-muted", `${a.maquina} · ${a.codigo} · ${hace(a.registrado_en)}`));
-            fila.append(texto);
-            return fila;
-        }));
+        cont.replaceChildren(...datos.alarmas.map(filaAlarma));
     }
 
     // --- Ciclo -------------------------------------------------------------
@@ -270,6 +357,10 @@
         } finally {
             ocupado = false;
         }
+    }
+
+    function refrescar() {
+        ciclo();
     }
 
     selMaquina.addEventListener("change", () => elegirMaquina(selMaquina.value));

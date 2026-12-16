@@ -151,3 +151,65 @@ def test_ultima_lectura_es_la_mas_reciente_aunque_llegue_antes(app, admin_client
     assert sierra["ultima"]["rpm"] == 939
     assert sierra["spark"][-1] == 939
     assert 1 not in sierra["spark"][-5:]
+
+
+def _alarma_abierta(app):
+    with app.app_context():
+        return db.session.execute(db.select(Alarma.id).where(Alarma.codigo == "AL-001")).scalar_one()
+
+
+def test_gestion_alarmas_requires_login(client, planta):
+    assert client.post("/api/planta/alarmas/1/reconocer").status_code == 302
+    assert client.post("/api/planta/alarmas/1/cerrar").status_code == 302
+
+
+def test_reconocer_alarma(app, admin_client, planta):
+    alarma_id = _alarma_abierta(app)
+    resp = admin_client.post(f"/api/planta/alarmas/{alarma_id}/reconocer", json={})
+    assert resp.status_code == 200
+    alarma = resp.get_json()["alarma"]
+    assert alarma["reconocida"]["por"] == "admin"
+    assert alarma["reconocida"]["en"].endswith("Z")
+    assert alarma["resuelta"] is False and alarma["cerrada"] is None
+
+    # Sigue abierta, y la lista muestra quién la vio.
+    abiertas = admin_client.get("/api/planta/alarmas").get_json()["alarmas"]
+    assert abiertas[0]["reconocida"]["por"] == "admin"
+    assert admin_client.get("/api/planta/resumen").get_json()["kpis"]["alarmas_abiertas"] == 1
+
+    # Dos veces no.
+    assert admin_client.post(f"/api/planta/alarmas/{alarma_id}/reconocer").status_code == 409
+
+
+def test_cerrar_alarma(app, admin_client, planta):
+    alarma_id = _alarma_abierta(app)
+    resp = admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar", json={"nota": "  cambié el rodamiento  "})
+    assert resp.status_code == 200
+    alarma = resp.get_json()["alarma"]
+    assert alarma["resuelta"] is True
+    assert alarma["cerrada"]["por"] == "admin"
+    assert alarma["cerrada"]["nota"] == "cambié el rodamiento"
+    # Cerrar sin reconocer antes también la deja reconocida.
+    assert alarma["reconocida"]["por"] == "admin"
+
+    assert admin_client.get("/api/planta/alarmas").get_json()["alarmas"] == []
+    assert admin_client.get("/api/planta/resumen").get_json()["kpis"]["alarmas_abiertas"] == 0
+    assert admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar").status_code == 409
+    assert admin_client.post(f"/api/planta/alarmas/{alarma_id}/reconocer").status_code == 409
+
+
+def test_gestion_alarma_inexistente_o_nota_invalida(app, admin_client, planta):
+    assert admin_client.post("/api/planta/alarmas/9999/cerrar").status_code == 404
+    alarma_id = _alarma_abierta(app)
+    assert admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar", json={"nota": 5}).status_code == 400
+
+
+def test_gestion_alarmas_pide_csrf(app, admin_client, planta):
+    app.config["WTF_CSRF_ENABLED"] = True
+    alarma_id = _alarma_abierta(app)
+    assert admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar").status_code == 400
+
+    html = admin_client.get("/plataforma").get_data(as_text=True)
+    token = html.split('"csrf": "')[1].split('"')[0]
+    resp = admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar", headers={"X-CSRFToken": token})
+    assert resp.status_code == 200

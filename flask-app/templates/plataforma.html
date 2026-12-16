@@ -111,7 +111,10 @@
         "serie": url_for('plataforma.api_serie'),
         "produccion": url_for('plataforma.api_produccion'),
         "alarmas": url_for('plataforma.api_alarmas'),
+        "reconocer": url_for('plataforma.api_reconocer_alarma', alarma_id=0),
+        "cerrar": url_for('plataforma.api_cerrar_alarma', alarma_id=0),
     },
+    "csrf": csrf_token,
     "intervalo_ms": 5000,
 } | tojson }}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

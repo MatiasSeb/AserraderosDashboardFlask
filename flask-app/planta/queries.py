@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 
 from config.extensions import db
+from models.alarmaModels import CERRADA, RECONOCIDA, GestionAlarma
 from planta.models import Alarma, Lectura, Linea, Maquina, Produccion
 
 VARIABLES = OrderedDict(
@@ -181,19 +182,80 @@ def produccion_por_hora(horas):
     }
 
 
+def _gestiones(ids):
+    """{alarma_id: {"reconocida": {...}, "cerrada": {...}}} para las alarmas dadas."""
+    if not ids:
+        return {}
+    filas = _session().execute(select(GestionAlarma).where(GestionAlarma.alarma_id.in_(ids))).scalars()
+    por_alarma = {}
+    for g in filas:
+        por_alarma.setdefault(g.alarma_id, {})[g.accion] = {
+            "por": g.usuario_nombre,
+            "en": iso(g.registrado_en),
+            "nota": g.nota,
+        }
+    return por_alarma
+
+
+def _alarma_dict(alarma, maquina, gestion):
+    return {
+        "id": alarma.id,
+        "maquina": maquina,
+        "codigo": alarma.codigo,
+        "severidad": alarma.severidad,
+        "mensaje": alarma.mensaje,
+        "resuelta": alarma.resuelta,
+        "registrado_en": iso(alarma.registrado_en),
+        "reconocida": gestion.get(RECONOCIDA),
+        "cerrada": gestion.get(CERRADA),
+    }
+
+
 def alarmas(solo_abiertas, limite):
     query = select(Alarma, Maquina.nombre).join(Maquina).order_by(Alarma.registrado_en.desc()).limit(limite)
     if solo_abiertas:
         query = query.where(Alarma.resuelta.is_(False))
-    return [
-        {
-            "id": a.id,
-            "maquina": nombre,
-            "codigo": a.codigo,
-            "severidad": a.severidad,
-            "mensaje": a.mensaje,
-            "resuelta": a.resuelta,
-            "registrado_en": iso(a.registrado_en),
-        }
-        for a, nombre in _session().execute(query).all()
-    ]
+    filas = _session().execute(query).all()
+    gestiones = _gestiones([a.id for a, _ in filas])
+    return [_alarma_dict(a, nombre, gestiones.get(a.id, {})) for a, nombre in filas]
+
+
+class AlarmaNoEncontrada(LookupError):
+    pass
+
+
+class AlarmaYaGestionada(ValueError):
+    pass
+
+
+def gestionar_alarma(alarma_id, accion, usuario_id, usuario_nombre, nota=None):
+    """Reconoce o cierra una alarma abierta y deja registrado quién lo hizo.
+
+    Reconocer solo anota que alguien la vio; la alarma sigue abierta.
+    Cerrar la marca como resuelta en la base del aserradero (así deja de
+    contar en todas partes) y la reconoce también si nadie lo había hecho.
+    """
+    if accion not in (RECONOCIDA, CERRADA):
+        raise ValueError(accion)
+    s = _session()
+    fila = s.execute(select(Alarma, Maquina.nombre).join(Maquina).where(Alarma.id == alarma_id)).first()
+    if fila is None:
+        raise AlarmaNoEncontrada(alarma_id)
+    alarma, maquina = fila
+    hechas = _gestiones([alarma_id]).get(alarma_id, {})
+    if alarma.resuelta:
+        raise AlarmaYaGestionada("La alarma ya está cerrada.")
+    if accion == RECONOCIDA and RECONOCIDA in hechas:
+        raise AlarmaYaGestionada("La alarma ya estaba reconocida.")
+
+    momento = ahora()
+    nota = (nota or "").strip()[:200] or None
+    pendientes = [accion] if accion == RECONOCIDA or RECONOCIDA in hechas else [RECONOCIDA, CERRADA]
+    for a in pendientes:
+        s.add(GestionAlarma(alarma_id=alarma_id, accion=a, usuario_id=usuario_id,
+                            usuario_nombre=usuario_nombre, nota=nota if a == accion else None,
+                            registrado_en=momento))
+    if accion == CERRADA:
+        alarma.resuelta = True
+    s.commit()
+    return _alarma_dict(alarma, maquina, _gestiones([alarma_id]).get(alarma_id, {}))
