@@ -8,6 +8,10 @@ App web en Flask para mirar en vivo un aserradero: el estado de cada máquina, l
 
 Para probarla sin una planta de verdad, se llena con datos realistas usando [flask-db-datafaker](https://pypi.org/project/flask-db-datafaker/), que además puede seguir mandando lecturas nuevas cada 5 segundos.
 
+![Dashboard de planta en vivo con datos de flask-db-datafaker 1.2](docs/img/plataforma.png)
+
+<sub>La página <code>/plataforma</code> con los datos del plan de ejemplo (flask-db-datafaker 1.2, con <code>--stream</code>).</sub>
+
 ## Lo más rápido: Docker
 
 ```sh
@@ -121,6 +125,7 @@ flask-app/
   migrations/           migraciones de Alembic de la base de la app
   tests/                pytest
 datafaker/plan.toml     plan de flask-db-datafaker
+docs/img/               capturas para el README
 scripts/                llenar_planta.sh y .ps1
 docker/                 inicio de MySQL para compose
 ```

@@ -12,6 +12,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Docker: `Dockerfile` y `docker-compose.yml` con MySQL 8.4, la app y datafaker mandando lecturas.
 - Tests con pytest y CI en GitHub Actions (Python 3.11 a 3.13, MySQL 8.4, llenado con datafaker e imagen Docker).
 - Licencia MIT, plantillas de issues y PR, guía para contribuir y política de seguridad.
+- Captura del dashboard en el README (`docs/img/plataforma.png`).
 
 ### Cambiado
 - El plan de datafaker le da a cada máquina su propia señal (`group_by`) y pide flask-db-datafaker 1.2 o más nuevo, que además escribe las fechas en UTC y hace que el stream continúe los datos que ya hay.
