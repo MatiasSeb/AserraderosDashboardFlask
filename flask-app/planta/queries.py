@@ -5,13 +5,17 @@ devuelven en ISO con "Z" para que el navegador las muestre en hora local.
 Las agregaciones se hacen en Python para que sirvan igual en SQLite, MySQL
 y PostgreSQL.
 """
+import threading
+import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
+from flask import current_app
 from sqlalchemy import func, select
 
 from config.extensions import db
-from planta.models import Alarma, Lectura, Linea, Maquina, Produccion
+from models.alarmaModels import CERRADA, RECONOCIDA, GestionAlarma
+from planta.models import BIND, Alarma, Lectura, Linea, Maquina, Produccion
 
 VARIABLES = OrderedDict(
     [
@@ -135,7 +139,8 @@ def resumen():
     }
 
 
-def serie(maquina_id, variable, minutos):
+def serie(maquina_id, variable, minutos, max_puntos=MAX_PUNTOS_SERIE):
+    """Puntos de una variable. Con max_puntos=None van todos, sin reducir."""
     if variable not in VARIABLES:
         raise ValueError(variable)
     columna = VARIABLES[variable]["columna"]
@@ -151,9 +156,13 @@ def serie(maquina_id, variable, minutos):
         .where(Lectura.maquina_id == maquina_id, Lectura.registrado_en >= desde)
         .order_by(Lectura.registrado_en)
     ).all()
-    paso = max(1, len(filas) // MAX_PUNTOS_SERIE + (1 if len(filas) % MAX_PUNTOS_SERIE else 0))
+    paso = 1 if not max_puntos else max(1, -(-len(filas) // max_puntos))
     puntos = [{"t": iso(t), "v": round(v, 2)} for t, v in filas[::paso]]
     return {"puntos": puntos, "desde": iso(desde), "hasta": iso(fin), "umbral": UMBRALES.get(variable)}
+
+
+def nombre_maquina(maquina_id):
+    return _session().execute(select(Maquina.nombre).where(Maquina.id == maquina_id)).scalar_one_or_none()
 
 
 def produccion_por_hora(horas):
@@ -181,19 +190,126 @@ def produccion_por_hora(horas):
     }
 
 
+def _gestiones(ids):
+    """{alarma_id: {"reconocida": {...}, "cerrada": {...}}} para las alarmas dadas."""
+    if not ids:
+        return {}
+    filas = _session().execute(select(GestionAlarma).where(GestionAlarma.alarma_id.in_(ids))).scalars()
+    por_alarma = {}
+    for g in filas:
+        por_alarma.setdefault(g.alarma_id, {})[g.accion] = {
+            "por": g.usuario_nombre,
+            "en": iso(g.registrado_en),
+            "nota": g.nota,
+        }
+    return por_alarma
+
+
+def _alarma_dict(alarma, maquina, gestion):
+    return {
+        "id": alarma.id,
+        "maquina": maquina,
+        "codigo": alarma.codigo,
+        "severidad": alarma.severidad,
+        "mensaje": alarma.mensaje,
+        "resuelta": alarma.resuelta,
+        "registrado_en": iso(alarma.registrado_en),
+        "reconocida": gestion.get(RECONOCIDA),
+        "cerrada": gestion.get(CERRADA),
+    }
+
+
 def alarmas(solo_abiertas, limite):
     query = select(Alarma, Maquina.nombre).join(Maquina).order_by(Alarma.registrado_en.desc()).limit(limite)
     if solo_abiertas:
         query = query.where(Alarma.resuelta.is_(False))
-    return [
-        {
-            "id": a.id,
-            "maquina": nombre,
-            "codigo": a.codigo,
-            "severidad": a.severidad,
-            "mensaje": a.mensaje,
-            "resuelta": a.resuelta,
-            "registrado_en": iso(a.registrado_en),
-        }
-        for a, nombre in _session().execute(query).all()
-    ]
+    filas = _session().execute(query).all()
+    gestiones = _gestiones([a.id for a, _ in filas])
+    return [_alarma_dict(a, nombre, gestiones.get(a.id, {})) for a, nombre in filas]
+
+
+class AlarmaNoEncontrada(LookupError):
+    pass
+
+
+class AlarmaYaGestionada(ValueError):
+    pass
+
+
+def gestionar_alarma(alarma_id, accion, usuario_id, usuario_nombre, nota=None):
+    """Reconoce o cierra una alarma abierta y deja registrado quién lo hizo.
+
+    Reconocer solo anota que alguien la vio; la alarma sigue abierta.
+    Cerrar la marca como resuelta en la base del aserradero (así deja de
+    contar en todas partes) y la reconoce también si nadie lo había hecho.
+    """
+    if accion not in (RECONOCIDA, CERRADA):
+        raise ValueError(accion)
+    s = _session()
+    fila = s.execute(select(Alarma, Maquina.nombre).join(Maquina).where(Alarma.id == alarma_id)).first()
+    if fila is None:
+        raise AlarmaNoEncontrada(alarma_id)
+    alarma, maquina = fila
+    hechas = _gestiones([alarma_id]).get(alarma_id, {})
+    if alarma.resuelta:
+        raise AlarmaYaGestionada("La alarma ya está cerrada.")
+    if accion == RECONOCIDA and RECONOCIDA in hechas:
+        raise AlarmaYaGestionada("La alarma ya estaba reconocida.")
+
+    momento = ahora()
+    nota = (nota or "").strip()[:200] or None
+    pendientes = [accion] if accion == RECONOCIDA or RECONOCIDA in hechas else [RECONOCIDA, CERRADA]
+    for a in pendientes:
+        s.add(GestionAlarma(alarma_id=alarma_id, accion=a, usuario_id=usuario_id,
+                            usuario_nombre=usuario_nombre, nota=nota if a == accion else None,
+                            registrado_en=momento))
+    if accion == CERRADA:
+        alarma.resuelta = True
+    s.commit()
+    olvidar_firma()
+    return _alarma_dict(alarma, maquina, _gestiones([alarma_id]).get(alarma_id, {}))
+
+
+# --- Firma para los eventos en vivo -----------------------------------------
+# Un resumen barato de "qué cambió" (máximos por clave primaria y alarmas
+# abiertas). Cada conexión de /api/planta/eventos la compara con la anterior;
+# se cachea por proceso para que muchas pestañas abiertas hagan una sola
+# consulta cada pocos segundos.
+def firma():
+    # Conexiones nuevas (no la sesión) para no quedar mirando una foto vieja de
+    # la base en MySQL con REPEATABLE READ.
+    with db.engines[BIND].connect() as c:
+        lectura = c.execute(select(func.max(Lectura.id), func.max(Lectura.registrado_en))).one()
+        produccion = c.execute(select(func.max(Produccion.id))).scalar()
+        alarmas_fila = c.execute(
+            select(func.max(Alarma.id), func.count()).select_from(Alarma).where(Alarma.resuelta.is_(False))
+        ).one()
+    with db.engine.connect() as c:
+        gestion = c.execute(select(func.max(GestionAlarma.id))).scalar()
+    return {
+        "lecturas": lectura[0],
+        "ultima_lectura": iso(lectura[1]),
+        "produccion": produccion,
+        "alarma_max": alarmas_fila[0],
+        "alarmas_abiertas": alarmas_fila[1],
+        "gestiones": gestion,
+    }
+
+
+def _cache_firma():
+    return current_app.extensions.setdefault("planta_firma", {"lock": threading.Lock(), "valor": None, "en": 0.0})
+
+
+def firma_cacheada(segundos):
+    cache = _cache_firma()
+    with cache["lock"]:
+        if cache["valor"] is None or time.monotonic() - cache["en"] >= segundos:
+            cache["valor"] = firma()
+            cache["en"] = time.monotonic()
+        return cache["valor"]
+
+
+def olvidar_firma():
+    cache = _cache_firma()
+    with cache["lock"]:
+        cache["valor"] = None

@@ -13,15 +13,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Tests con pytest y CI en GitHub Actions (Python 3.11 a 3.13, MySQL 8.4, llenado con datafaker e imagen Docker).
 - Licencia MIT, plantillas de issues y PR, guía para contribuir y política de seguridad.
 - Captura del dashboard en el README (`docs/img/plataforma.png`).
+- Reconocer y cerrar alarmas desde `/plataforma`; quién y cuándo queda en la tabla `gestion_alarmas` de la base de la app (nueva migración).
+- Descarga en CSV de la tendencia (todas las lecturas de la ventana) y de la producción por hora (`?formato=csv`).
+- Eventos en vivo (SSE) en `/api/planta/eventos`: la página se actualiza cuando llegan datos en vez de consultar cada 5 s, con tope de conexiones (`PLANTA_SSE_MAX`) y vuelta a la consulta cada 5 s si no hay cupo.
 
 ### Cambiado
 - El plan de datafaker le da a cada máquina su propia señal (`group_by`) y pide flask-db-datafaker 1.2 o más nuevo, que además escribe las fechas en UTC y hace que el stream continúe los datos que ya hay.
+- gunicorn en Docker usa 16 hilos (antes 8) para dejar espacio a los eventos en vivo.
 - Diseño común para todas las páginas (`base.html` y `app.css`), sin jQuery ni Font Awesome.
 - SQLite por defecto: la app arranca sin configurar nada y aplica las migraciones sola.
 - `DATABASE_URL` reemplaza las variables `DB_*` (que siguen funcionando). PyMySQL reemplaza a mysqlclient.
 - Puerto de conexión de hasta 5 dígitos.
 
 ### Arreglado
+- El gráfico de tendencia dejaba un hueco blanco: ahora llena el alto de su tarjeta.
 - Las mini curvas de las máquinas en `/plataforma` crecían sin fin y estiraban la página en cada refresco.
 - La última lectura y la mini curva de cada máquina se toman por fecha y no por id, así no se confunden si llegan filas con fechas anteriores (como las que manda el stream de datafaker).
 - La app no arrancaba: rutas con `await`, respuestas mal armadas, modelos con métodos inexistentes y conexión a MySQL al importar.

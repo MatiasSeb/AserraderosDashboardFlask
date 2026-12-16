@@ -10,7 +10,7 @@ Para probarla sin una planta de verdad, se llena con datos realistas usando [fla
 
 ![Dashboard de planta en vivo con datos de flask-db-datafaker 1.2](docs/img/plataforma.png)
 
-<sub>La página <code>/plataforma</code> con los datos del plan de ejemplo (flask-db-datafaker 1.2, con <code>--stream</code>).</sub>
+<sub>La página <code>/plataforma</code> con los datos del plan de ejemplo (flask-db-datafaker 1.2, con <code>--stream</code>), recibiendo eventos en vivo y con una alarma ya reconocida.</sub>
 
 ## Lo más rápido: Docker
 
@@ -77,12 +77,17 @@ Todo se configura con variables de entorno o con `flask-app/.env` (ver `flask-ap
 | `PLANTA_DATABASE_URL` | `sqlite:///instance/planta.db` | datos del aserradero que lee el dashboard y llena datafaker |
 | `AUTO_MIGRATE` | `1` | con `0`, la app no aplica migraciones al arrancar |
 | `FLASK_DEBUG` | `0` | modo debug al correr `python index.py` |
+| `PLANTA_SSE_MAX` | `4` | pestañas que pueden recibir eventos en vivo a la vez por proceso; las demás consultan cada 5 s. Con `0` se apagan los eventos |
 
 Las variables antiguas `DB_USER`, `DB_PWD`, `DB_HOSTNAME`, `DB_PORT` y `DB_USERS_DBNAME` siguen funcionando si no defines `DATABASE_URL`.
 
 ## Qué trae
 
-**Planta** (`/plataforma`): máquinas operando, volumen y rechazo de las últimas 24 h, alarmas abiertas, una tarjeta por máquina con su estado y una mini curva de rpm, la tendencia de la variable que elijas (15 min a 24 h) con su umbral, y la producción por hora. Se refresca sola cada 5 segundos.
+**Planta** (`/plataforma`): máquinas operando, volumen y rechazo de las últimas 24 h, alarmas abiertas, una tarjeta por máquina con su estado y una mini curva de rpm, la tendencia de la variable que elijas (15 min a 24 h) con su umbral, y la producción por hora.
+
+- Se actualiza sola apenas llegan datos nuevos: el servidor avisa por eventos en vivo (SSE) y la página recién ahí pide los datos. Si no hay cupo para eventos, vuelve a consultar cada 5 segundos.
+- Cada alarma abierta se puede **reconocer** (queda "Vista por" quién y cuándo, y sigue abierta) o **cerrar** (pide confirmar en el mismo botón y la marca como resuelta). Quién hizo qué queda en la base de la app.
+- La tendencia y la producción se descargan en **CSV** (separado por `;`, se abre directo en Excel). El de la tendencia trae todas las lecturas de la ventana, sin reducir puntos.
 
 **Administración** (solo admin):
 
@@ -92,14 +97,17 @@ Las variables antiguas `DB_USER`, `DB_PWD`, `DB_HOSTNAME`, `DB_PORT` y `DB_USERS
 
 ### API
 
-Rutas JSON de solo lectura que usa el dashboard. Todas piden sesión iniciada.
+Rutas JSON que usa el dashboard. Todas piden sesión iniciada, y los `POST` además el token CSRF de la página en la cabecera `X-CSRFToken`. `serie` y `produccion` aceptan `formato=csv`.
 
 | Ruta | Qué devuelve |
 |---|---|
 | `GET /api/planta/resumen` | KPIs y última lectura de cada máquina |
 | `GET /api/planta/serie?maquina_id=1&variable=rpm&minutos=60` | puntos de una variable (`rpm`, `temperatura_c`, `vibracion_mm_s`, `corriente_a`, `velocidad_corte_m_min`; ventanas de 15, 60, 360 o 1440 min) |
 | `GET /api/planta/produccion?horas=24` | volumen y troncos por hora |
-| `GET /api/planta/alarmas?abiertas=1&limite=10` | últimas alarmas |
+| `GET /api/planta/alarmas?abiertas=1&limite=10` | últimas alarmas, con quién las reconoció o cerró |
+| `POST /api/planta/alarmas/<id>/reconocer` | marca la alarma como vista; sigue abierta |
+| `POST /api/planta/alarmas/<id>/cerrar` | la marca como resuelta (acepta `{"nota": "..."}`) |
+| `GET /api/planta/eventos` | eventos en vivo (SSE): manda `cambio` cada vez que entran lecturas, producción o cambia una alarma |
 
 Las fechas van en UTC con `Z` al final; la página las muestra en tu hora local.
 

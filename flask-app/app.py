@@ -25,6 +25,7 @@ def create_app(test_config=None):
         SQLALCHEMY_BINDS={"planta": planta_url(app.instance_path)},
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
         AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") != "0",
+        PLANTA_SSE_MAX=int(os.getenv("PLANTA_SSE_MAX", "4")),
     )
     if test_config:
         app.config.update(test_config)
