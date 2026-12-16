@@ -54,13 +54,13 @@ Sin más configuración, todo queda en SQLite dentro de `flask-app/instance/` y 
 ### Llenar la planta con datos
 
 ```sh
-pipx install flask-db-datafaker          # una vez
+pipx install "flask-db-datafaker>=1.2"   # una vez
 cd ..                                    # a la raíz del repo
 scripts/llenar_planta.sh                 # en Windows: .\scripts\llenar_planta.ps1
 scripts/llenar_planta.sh --stream        # y después sigue mandando lecturas cada 5 s
 ```
 
-El plan (`datafaker/plan.toml`) deja 3 líneas, 12 máquinas, 5.000 lecturas (una cada 5 s terminando ahora), 600 registros de producción (cada 15 min) y 40 alarmas de la última semana, siempre iguales gracias a la semilla. Con `--si-vacia` solo llena si todavía no hay máquinas. También puedes abrir la web de datafaker (`datafaker`), conectarte a la misma base y cargar el plan en la página de cada tabla.
+El plan (`datafaker/plan.toml`) deja 3 líneas, 12 máquinas, 5.000 lecturas (una cada 5 s terminando ahora), 600 registros de producción (cada 15 min) y 40 alarmas de la última semana, siempre iguales gracias a la semilla. Cada máquina tiene su propia señal y las fechas van en UTC, como espera el dashboard; para eso hace falta datafaker 1.2 o más nuevo. Con `--si-vacia` solo llena si todavía no hay máquinas. También puedes abrir la web de datafaker (`datafaker`), conectarte a la misma base y cargar el plan en la página de cada tabla.
 
 ## Configuración
 

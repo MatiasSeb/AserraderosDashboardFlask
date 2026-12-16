@@ -10,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $plan = Join-Path $root "datafaker\plan.toml"
 
 if (-not (Get-Command datafaker -ErrorAction SilentlyContinue)) {
-    Write-Error "Falta datafaker. Instálalo con: pipx install flask-db-datafaker"
+    Write-Error "Falta datafaker. Instálalo con: pipx install 'flask-db-datafaker>=1.2'"
 }
 
 Push-Location (Join-Path $root "flask-app")
