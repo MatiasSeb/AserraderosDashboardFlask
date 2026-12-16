@@ -136,7 +136,8 @@ def resumen():
     }
 
 
-def serie(maquina_id, variable, minutos):
+def serie(maquina_id, variable, minutos, max_puntos=MAX_PUNTOS_SERIE):
+    """Puntos de una variable. Con max_puntos=None van todos, sin reducir."""
     if variable not in VARIABLES:
         raise ValueError(variable)
     columna = VARIABLES[variable]["columna"]
@@ -152,9 +153,13 @@ def serie(maquina_id, variable, minutos):
         .where(Lectura.maquina_id == maquina_id, Lectura.registrado_en >= desde)
         .order_by(Lectura.registrado_en)
     ).all()
-    paso = max(1, len(filas) // MAX_PUNTOS_SERIE + (1 if len(filas) % MAX_PUNTOS_SERIE else 0))
+    paso = 1 if not max_puntos else max(1, -(-len(filas) // max_puntos))
     puntos = [{"t": iso(t), "v": round(v, 2)} for t, v in filas[::paso]]
     return {"puntos": puntos, "desde": iso(desde), "hasta": iso(fin), "umbral": UMBRALES.get(variable)}
+
+
+def nombre_maquina(maquina_id):
+    return _session().execute(select(Maquina.nombre).where(Maquina.id == maquina_id)).scalar_one_or_none()
 
 
 def produccion_por_hora(horas):

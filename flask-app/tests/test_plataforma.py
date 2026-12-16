@@ -213,3 +213,50 @@ def test_gestion_alarmas_pide_csrf(app, admin_client, planta):
     token = html.split('"csrf": "')[1].split('"')[0]
     resp = admin_client.post(f"/api/planta/alarmas/{alarma_id}/cerrar", headers={"X-CSRFToken": token})
     assert resp.status_code == 200
+
+
+def test_serie_csv(app, admin_client, planta):
+    resp = admin_client.get(f"/api/planta/serie?maquina_id={planta['sierra']}&variable=temperatura_c&minutos=15&formato=csv")
+    assert resp.status_code == 200
+    assert resp.mimetype == "text/csv"
+    assert 'filename="Maquina-01_temperatura_c_15min.csv"' in resp.headers["Content-Disposition"]
+    texto = resp.get_data(as_text=True)
+    assert texto.startswith("﻿")
+    lineas = texto.lstrip("﻿").strip().split("\r\n")
+    assert lineas[0] == "registrado_en_utc;maquina;temperatura_c (°C)"
+    # Todas las lecturas, sin reducir puntos.
+    assert len(lineas) == 41
+    assert lineas[1].endswith(";Máquina 01;60.0")
+
+
+def test_serie_csv_no_reduce_puntos(app, admin_client, planta, monkeypatch):
+    from planta import queries
+    monkeypatch.setattr(queries, "MAX_PUNTOS_SERIE", 10)
+    monkeypatch.setattr(queries.serie, "__defaults__", (10,))
+    url = f"/api/planta/serie?maquina_id={planta['sierra']}&variable=rpm&minutos=15"
+    assert len(admin_client.get(url).get_json()["puntos"]) <= 10
+    assert len(admin_client.get(url + "&formato=csv").get_data(as_text=True).strip().split("\r\n")) == 41
+
+
+def test_produccion_csv(admin_client, planta):
+    resp = admin_client.get("/api/planta/produccion?horas=24&formato=csv")
+    assert resp.status_code == 200
+    lineas = resp.get_data(as_text=True).lstrip("﻿").strip().split("\r\n")
+    assert lineas[0] == "hora_utc;volumen_m3;troncos"
+    assert len(lineas) == 25
+    assert sum(float(l.split(";")[1]) for l in lineas[1:]) == 15.0
+
+
+def test_formato_desconocido(admin_client, planta):
+    assert admin_client.get("/api/planta/produccion?formato=xml").status_code == 400
+
+
+def test_csv_no_ejecuta_formulas(app, admin_client, planta):
+    with app.app_context():
+        maquina = db.session.get(Maquina, planta["sierra"])
+        maquina.nombre = "=HYPERLINK(\"x\")"
+        db.session.commit()
+    texto = admin_client.get(f"/api/planta/serie?maquina_id={planta['sierra']}&variable=rpm&minutos=15&formato=csv")
+    import csv
+    filas = list(csv.reader(texto.get_data(as_text=True).lstrip("\ufeff").splitlines(), delimiter=";"))
+    assert filas[1][1] == "'=HYPERLINK(\"x\")"

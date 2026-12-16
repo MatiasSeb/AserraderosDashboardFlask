@@ -1,4 +1,9 @@
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+import csv
+import io
+import re
+import unicodedata
+
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required
 from flask_wtf.csrf import CSRFError, generate_csrf, validate_csrf
 from wtforms import ValidationError
@@ -36,6 +41,38 @@ def api_resumen():
     return jsonify(queries.resumen())
 
 
+def _quiere_csv():
+    formato = request.args.get("formato", "json")
+    if formato not in ("json", "csv"):
+        abort(400)
+    return formato == "csv"
+
+
+def _celda(valor):
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + valor
+    return valor
+
+
+def _csv(nombre, encabezado, filas):
+    """CSV con ';' para que Excel en español lo abra en columnas y BOM para las tildes.
+
+    Los decimales van con punto. Un texto que parte con = + - @ se antepone con
+    un apóstrofo para que la planilla no lo ejecute como fórmula.
+    """
+    buffer = io.StringIO()
+    escritor = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    escritor.writerow(encabezado)
+    escritor.writerows([_celda(v) for v in fila] for fila in filas)
+    nombre = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode()
+    nombre = re.sub(r"[^A-Za-z0-9_.-]+", "-", nombre).strip("-") or "datos"
+    return Response(
+        "\ufeff" + buffer.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}.csv"', "Cache-Control": "no-store"},
+    )
+
+
 @plataforma.route("/api/planta/serie")
 @login_required
 def api_serie():
@@ -44,14 +81,31 @@ def api_serie():
     minutos = request.args.get("minutos", 60, type=int)
     if maquina_id is None or variable not in queries.VARIABLES or minutos not in VENTANAS_MIN:
         abort(400)
-    return jsonify(queries.serie(maquina_id, variable, minutos))
+    if not _quiere_csv():
+        return jsonify(queries.serie(maquina_id, variable, minutos))
+    # El CSV lleva todas las lecturas de la ventana, sin reducir puntos.
+    datos = queries.serie(maquina_id, variable, minutos, max_puntos=None)
+    maquina = queries.nombre_maquina(maquina_id) or f"maquina-{maquina_id}"
+    unidad = queries.VARIABLES[variable]["unidad"]
+    return _csv(
+        f"{maquina}_{variable}_{minutos}min",
+        ["registrado_en_utc", "maquina", f"{variable} ({unidad})"],
+        ([p["t"], maquina, p["v"]] for p in datos["puntos"]),
+    )
 
 
 @plataforma.route("/api/planta/produccion")
 @login_required
 def api_produccion():
     horas = min(max(request.args.get("horas", 24, type=int), 1), 168)
-    return jsonify(queries.produccion_por_hora(horas))
+    datos = queries.produccion_por_hora(horas)
+    if not _quiere_csv():
+        return jsonify(datos)
+    return _csv(
+        f"produccion_{horas}h",
+        ["hora_utc", "volumen_m3", "troncos"],
+        ([h["t"], h["volumen_m3"], h["troncos"]] for h in datos["horas"]),
+    )
 
 
 @plataforma.route("/api/planta/alarmas")

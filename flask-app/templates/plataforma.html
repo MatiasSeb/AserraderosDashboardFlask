@@ -67,6 +67,10 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <a class="btn btn-sm btn-outline-secondary" id="csv-serie" href="#" download
+                       title="Descargar en CSV todas las lecturas de la ventana elegida">
+                        <i class="bi bi-download" aria-hidden="true"></i> CSV
+                    </a>
                 </div>
             </div>
             <div class="app-card-body">
@@ -94,6 +98,11 @@
 <section class="app-card" aria-labelledby="titulo-produccion">
     <div class="app-card-header">
         <h2 id="titulo-produccion">Producción por hora (m³)</h2>
+        <a class="btn btn-sm btn-outline-secondary" download
+           href="{{ url_for('plataforma.api_produccion', horas=24, formato='csv') }}"
+           title="Descargar en CSV la producción por hora de las últimas 24 h">
+            <i class="bi bi-download" aria-hidden="true"></i> CSV
+        </a>
     </div>
     <div class="app-card-body">
         <div class="grafico"><canvas id="grafico-produccion" aria-label="Volumen producido por hora" role="img"></canvas></div>

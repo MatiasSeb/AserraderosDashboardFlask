@@ -181,6 +181,7 @@
         if (maquinaElegida === null) return;
         const variable = selVariable.value;
         const unidad = selVariable.selectedOptions[0].dataset.unidad;
+        $("csv-serie").href = `${config.urls.serie}?${new URLSearchParams({ maquina_id: maquinaElegida, variable, minutos: selVentana.value, formato: "csv" })}`;
         const datos = await pedir(config.urls.serie, { maquina_id: maquinaElegida, variable, minutos: selVentana.value });
         const puntos = datos.puntos.map((p) => ({ x: new Date(p.t), y: p.v }));
         const formato = Number(selVentana.value) > 60 ? horaCorta : hora;
