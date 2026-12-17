@@ -114,8 +114,8 @@
             const grid = el("div", "maquina-datos");
             grid.append(
                 dato("RPM", u.rpm, ""),
-                dato("Temp.", u.temperatura_c, "°C", config.umbrales.temperatura_c),
-                dato("Vibración", u.vibracion_mm_s, "mm/s", config.umbrales.vibracion_mm_s),
+                dato("Temp.", u.temperatura_c, "°C", m.umbrales.temperatura_c),
+                dato("Vibración", u.vibracion_mm_s, "mm/s", m.umbrales.vibracion_mm_s),
             );
             boton.append(grid);
             // Chart.js con responsive necesita un contenedor propio de alto fijo;

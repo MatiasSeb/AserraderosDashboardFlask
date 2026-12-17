@@ -39,6 +39,10 @@
                            href="{{ url_for('userRoutes.admin_users') }}"><i class="bi bi-people"></i> Usuarios</a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link {% if ruta == 'plataforma.admin_maquinas' %}active{% endif %}"
+                           href="{{ url_for('plataforma.admin_maquinas') }}"><i class="bi bi-sliders"></i> Umbrales</a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link {% if ruta == 'databaseRoutes.admin_config_dbconn' %}active{% endif %}"
                            href="{{ url_for('databaseRoutes.admin_config_dbconn') }}"><i class="bi bi-database"></i> Conexiones</a>
                     </li>

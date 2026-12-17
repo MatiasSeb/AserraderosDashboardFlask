@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Umbrales{% endblock %}
+{% block main_class %}container py-4{% endblock %}
+
+{% macro celda(maquina_id, clave, placeholder) -%}
+{%- set valor = guardados.get(maquina_id, {}).get(clave) -%}
+<input type="text" inputmode="decimal" class="form-control form-control-sm umbral-input"
+       name="p-{{ maquina_id }}-{{ clave }}" value="{{ '%g' % valor if valor is not none else '' }}"
+       placeholder="{{ placeholder }}" aria-label="{{ clave }}">
+{%- endmacro %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Umbrales y capacidad</h1>
+        <p class="app-muted mb-0">
+            Sobre el umbral, el valor se marca en rojo en el dashboard y se dibuja en la tendencia.
+            La capacidad (m³/h) se usa para el rendimiento del OEE.
+            Deja una celda vacía para usar el valor por defecto.
+        </p>
+    </div>
+</div>
+
+{% if maquinas is none %}
+<div class="app-card p-4">No se pudo leer la base del aserradero.</div>
+{% else %}
+<form method="POST" class="app-card" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Máquina</th>
+                    {% for clave, etiqueta, unidad in parametros %}<th>{{ etiqueta }} ({{ unidad }})</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="fila-defecto">
+                    <td><div class="fw-semibold">Por defecto</div><div class="small app-muted">toda la planta</div></td>
+                    {% for clave, etiqueta, unidad in parametros %}
+                    <td>{{ celda(por_defecto, clave, defecto_codigo.get(clave, 'demostrada')) }}</td>
+                    {% endfor %}
+                </tr>
+                {% for m in maquinas %}
+                <tr>
+                    <td><div class="fw-semibold">{{ m.nombre }}</div><div class="small app-muted">{{ m.linea }} · {{ m.tipo }}</div></td>
+                    {% for clave, etiqueta, unidad in parametros %}
+                    {%- set defecto = guardados.get(por_defecto, {}).get(clave, defecto_codigo.get(clave)) -%}
+                    <td>{{ celda(m.id, clave, ('%g' % defecto) if defecto is not none else 'demostrada') }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex justify-content-between align-items-center gap-3 p-3 border-top">
+        <p class="small app-muted mb-0">
+            "Demostrada": sin capacidad cargada, el OEE usa el percentil 95 del volumen por hora de la máquina en los últimos 7 días.
+        </p>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

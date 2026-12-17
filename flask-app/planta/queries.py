@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 
 from config.extensions import db
 from models.alarmaModels import CERRADA, RECONOCIDA, GestionAlarma
+from models.parametroModels import POR_DEFECTO, ParametroMaquina
 from planta.models import BIND, Alarma, Lectura, Linea, Maquina, Produccion
 
 VARIABLES = OrderedDict(
@@ -30,8 +31,12 @@ VARIABLES = OrderedDict(
     ]
 )
 
-# Sobre estos valores la variable se marca en el dashboard.
+# Sobre estos valores la variable se marca en el dashboard. Un administrador
+# puede cambiarlos para toda la planta o por máquina (tabla parametros_maquina).
 UMBRALES = {"temperatura_c": 75.0, "vibracion_mm_s": 7.0, "corriente_a": 42.0}
+# Capacidad nominal en m³/h para el rendimiento del OEE. Sin valor, se usa la
+# capacidad demostrada (ver capacidad_demostrada).
+CLAVES_PARAMETROS = tuple(UMBRALES) + ("capacidad_m3_h",)
 
 SPARK_PUNTOS = 30
 MAX_PUNTOS_SERIE = 600
@@ -84,6 +89,51 @@ def spark(maquina_id, variable, puntos=SPARK_PUNTOS):
     return list(reversed([round(v, 2) for v in filas]))
 
 
+def lista_maquinas():
+    filas = _session().execute(select(Maquina, Linea.nombre).join(Linea).order_by(Linea.nombre, Maquina.nombre)).all()
+    return [
+        {"id": m.id, "nombre": m.nombre, "linea": linea, "linea_id": m.linea_id, "tipo": m.tipo.replace("_", " ")}
+        for m, linea in filas
+    ]
+
+
+def parametros_guardados():
+    """{maquina_id: {clave: valor}} tal como están en la base (0 = por defecto)."""
+    salida = {}
+    for p in _session().execute(select(ParametroMaquina)).scalars():
+        salida.setdefault(p.maquina_id, {})[p.clave] = p.valor
+    return salida
+
+
+def umbrales_por_defecto(guardados=None):
+    guardados = parametros_guardados() if guardados is None else guardados
+    return {**UMBRALES, **{k: v for k, v in guardados.get(POR_DEFECTO, {}).items() if k in UMBRALES}}
+
+
+def umbrales_de(maquina_id, guardados=None):
+    guardados = parametros_guardados() if guardados is None else guardados
+    propios = {k: v for k, v in guardados.get(maquina_id, {}).items() if k in UMBRALES}
+    return {**umbrales_por_defecto(guardados), **propios}
+
+
+def guardar_parametros(valores):
+    """Reemplaza los parámetros guardados. valores: {(maquina_id, clave): float o None}."""
+    s = _session()
+    existentes = {(p.maquina_id, p.clave): p for p in s.execute(select(ParametroMaquina)).scalars()}
+    for (maquina_id, clave), valor in valores.items():
+        if clave not in CLAVES_PARAMETROS:
+            raise ValueError(clave)
+        fila = existentes.get((maquina_id, clave))
+        if valor is None:
+            if fila is not None:
+                s.delete(fila)
+        elif fila is None:
+            s.add(ParametroMaquina(maquina_id=maquina_id, clave=clave, valor=valor))
+        else:
+            fila.valor = valor
+    s.commit()
+
+
 def _lectura_dict(lectura):
     if lectura is None:
         return None
@@ -99,6 +149,7 @@ def resumen():
 
     maquinas = s.execute(select(Maquina).join(Linea).order_by(Linea.nombre, Maquina.nombre)).scalars().all()
     ultimas = ultimas_lecturas()
+    guardados = parametros_guardados()
 
     lista = []
     for m in maquinas:
@@ -113,6 +164,7 @@ def resumen():
                 "potencia_kw": m.potencia_kw,
                 "ultima": _lectura_dict(lectura),
                 "spark": spark(m.id, "rpm") if lectura else [],
+                "umbrales": umbrales_de(m.id, guardados),
             }
         )
 
@@ -158,7 +210,7 @@ def serie(maquina_id, variable, minutos, max_puntos=MAX_PUNTOS_SERIE):
     ).all()
     paso = 1 if not max_puntos else max(1, -(-len(filas) // max_puntos))
     puntos = [{"t": iso(t), "v": round(v, 2)} for t, v in filas[::paso]]
-    return {"puntos": puntos, "desde": iso(desde), "hasta": iso(fin), "umbral": UMBRALES.get(variable)}
+    return {"puntos": puntos, "desde": iso(desde), "hasta": iso(fin), "umbral": umbrales_de(maquina_id).get(variable)}
 
 
 def nombre_maquina(maquina_id):

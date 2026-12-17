@@ -6,14 +6,28 @@ import threading
 import time
 import unicodedata
 
-from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, stream_with_context
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    stream_with_context,
+    url_for,
+)
 from flask_login import current_user, login_required
 from flask_wtf.csrf import CSRFError, generate_csrf, validate_csrf
 from wtforms import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from models.alarmaModels import CERRADA, RECONOCIDA
+from models.parametroModels import POR_DEFECTO
 from planta import queries
+from routes.decorators import admin_required
 
 plataforma = Blueprint("plataforma", __name__)
 
@@ -32,7 +46,6 @@ def dashboard():
         "plataforma.html",
         con_datos=con_datos,
         variables=variables,
-        umbrales=queries.UMBRALES,
         ventanas=VENTANAS_MIN,
         csrf_token=generate_csrf() if con_datos else None,
     )
@@ -154,6 +167,75 @@ def api_reconocer_alarma(alarma_id):
 @login_required
 def api_cerrar_alarma(alarma_id):
     return _gestionar(alarma_id, CERRADA)
+
+
+# --- Umbrales y capacidad por máquina (admin) --------------------------------
+PARAMETROS_FORM = [
+    ("temperatura_c", "Temperatura", "°C"),
+    ("vibracion_mm_s", "Vibración", "mm/s"),
+    ("corriente_a", "Corriente", "A"),
+    ("capacidad_m3_h", "Capacidad", "m³/h"),
+]
+VALOR_MAXIMO = 1_000_000
+
+
+def _leer_parametros(form, maquina_ids):
+    """{(maquina_id, clave): valor o None} desde el formulario, más los errores."""
+    valores, errores = {}, []
+    for maquina_id in [POR_DEFECTO, *maquina_ids]:
+        for clave, etiqueta, _ in PARAMETROS_FORM:
+            texto = form.get(f"p-{maquina_id}-{clave}", "").strip().replace(",", ".")
+            if not texto:
+                valores[(maquina_id, clave)] = None
+                continue
+            try:
+                valor = float(texto)
+            except ValueError:
+                errores.append(f"{etiqueta}: «{texto}» no es un número.")
+                continue
+            if not 0 < valor < VALOR_MAXIMO:
+                errores.append(f"{etiqueta}: tiene que ser mayor que 0.")
+                continue
+            valores[(maquina_id, clave)] = valor
+    return valores, errores
+
+
+@plataforma.route("/admin/maquinas", methods=["GET", "POST"])
+@admin_required
+def admin_maquinas():
+    try:
+        maquinas = queries.lista_maquinas()
+    except SQLAlchemyError:
+        current_app.logger.exception("No se pudo leer la base del aserradero")
+        maquinas = None
+    if request.method == "POST":
+        try:
+            validate_csrf(request.form.get("csrf_token"))
+        except ValidationError:
+            if current_app.config.get("WTF_CSRF_ENABLED", True):
+                flash("El formulario expiró; vuelve a intentarlo.", "danger")
+                return redirect(url_for("plataforma.admin_maquinas"))
+        if maquinas is None:
+            abort(503)
+        valores, errores = _leer_parametros(request.form, [m["id"] for m in maquinas])
+        if errores:
+            for error in dict.fromkeys(errores):
+                flash(error, "danger")
+        else:
+            queries.guardar_parametros(valores)
+            flash("Umbrales y capacidades guardados.", "success")
+        return redirect(url_for("plataforma.admin_maquinas"))
+
+    guardados = queries.parametros_guardados() if maquinas is not None else {}
+    return render_template(
+        "admin/maquinas.html",
+        maquinas=maquinas,
+        parametros=PARAMETROS_FORM,
+        guardados=guardados,
+        defecto_codigo=queries.UMBRALES,
+        por_defecto=POR_DEFECTO,
+        csrf_token=generate_csrf(),
+    )
 
 
 # --- Eventos en vivo (SSE) ----------------------------------------------------

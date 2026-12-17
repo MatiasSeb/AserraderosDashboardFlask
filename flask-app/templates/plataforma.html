@@ -114,7 +114,6 @@
 {% block scripts %}
 {% if con_datos %}
 <script id="config-plataforma" type="application/json">{{ {
-    "umbrales": umbrales,
     "urls": {
         "resumen": url_for('plataforma.api_resumen'),
         "serie": url_for('plataforma.api_serie'),

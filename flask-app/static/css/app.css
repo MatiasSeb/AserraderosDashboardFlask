@@ -147,3 +147,6 @@ body { background: var(--app-fondo); }
 .acceso:focus-visible { outline: 2px solid var(--app-madera); outline-offset: 2px; }
 .acceso i { font-size: 2rem; color: var(--app-madera); }
 @media (prefers-reduced-motion: reduce) { .acceso:hover { transform: none; } }
+
+.umbral-input { max-width: 7.5rem; }
+.fila-defecto { background: var(--app-fondo, #f6f4ef); }
