@@ -77,6 +77,8 @@ Todo se configura con variables de entorno o con `flask-app/.env` (ver `flask-ap
 | `PLANTA_DATABASE_URL` | `sqlite:///instance/planta.db` | datos del aserradero que lee el dashboard y llena datafaker |
 | `AUTO_MIGRATE` | `1` | con `0`, la app no aplica migraciones al arrancar |
 | `FLASK_DEBUG` | `0` | modo debug al correr `python index.py` |
+| `PLANTA_ZONA_HORARIA` | `America/Santiago` | zona horaria de la planta, para los turnos del OEE |
+| `PLANTA_TURNOS` | `06:00,14:00,22:00` | hora local en que parte cada turno (A, B, C…) |
 | `PLANTA_SSE_MAX` | `4` | pestañas que pueden recibir eventos en vivo a la vez por proceso; las demás consultan cada 5 s. Con `0` se apagan los eventos |
 
 Las variables antiguas `DB_USER`, `DB_PWD`, `DB_HOSTNAME`, `DB_PORT` y `DB_USERS_DBNAME` siguen funcionando si no defines `DATABASE_URL`.
@@ -88,16 +90,32 @@ Las variables antiguas `DB_USER`, `DB_PWD`, `DB_HOSTNAME`, `DB_PORT` y `DB_USERS
 - Se actualiza sola apenas llegan datos nuevos: el servidor avisa por eventos en vivo (SSE) y la página recién ahí pide los datos. Si no hay cupo para eventos, vuelve a consultar cada 5 segundos.
 - Cada alarma abierta se puede **reconocer** (queda "Vista por" quién y cuándo, y sigue abierta) o **cerrar** (pide confirmar en el mismo botón y la marca como resuelta). Quién hizo qué queda en la base de la app.
 - La tendencia y la producción se descargan en **CSV** (separado por `;`, se abre directo en Excel). El de la tendencia trae todas las lecturas de la ventana, sin reducir puntos.
+- **Filtro por línea** arriba a la derecha: se aplica a KPIs, máquinas, alarmas, producción y OEE, y queda en la URL (`?linea=ID`).
+- **OEE por turno** de cada máquina y de toda la planta (o la línea) en los últimos 3 turnos. Pasa el mouse por una celda para ver disponibilidad, rendimiento y calidad.
+
+**Detalle de máquina** (`/plataforma/maquina/<id>`, botón *Detalle* en la tendencia o el nombre en las alarmas y el OEE): valores actuales con sus umbrales, las 5 variables a la vez (cada una con su CSV), OEE de los últimos 6 turnos, sus alarmas y su producción por hora.
+
+![Detalle de una máquina](docs/img/maquina.png)
+
+**Cómo se calcula el OEE**: disponibilidad × rendimiento × calidad, por turno en hora local (`PLANTA_TURNOS`, `PLANTA_ZONA_HORARIA`).
+
+- *Disponibilidad*: lecturas en "operando" sobre las del turno, sin contar "mantencion" (parada planificada). Con menos de 10 lecturas en el turno no se calcula.
+- *Rendimiento*: volumen producido sobre lo que debió producir a su capacidad en las horas que operó (tope 100 %). La capacidad se carga en **Umbrales**; si no, se usa la *demostrada*: el percentil 95 del volumen por hora de la máquina en los últimos 7 días.
+- *Calidad*: 1 menos el rechazo, ponderado por volumen.
+- Si falta alguna de las tres, el OEE queda en "–" en vez de inventar un número.
+
+Con los datos de ejemplo el OEE sale bajo: datafaker reparte la producción al azar entre las máquinas, así que cada una produce mucho menos que su mejor hora.
 
 **Administración** (solo admin):
 
 - **Usuarios**: crear, editar y borrar, con rol Admin o Normal. No deja borrar tu propia cuenta ni quedarse sin administradores.
 - **Conexiones**: bases MySQL o MariaDB guardadas (sin la contraseña).
 - **Probar conexión**: se conecta a una de ellas y lista sus tablas. No cambia de dónde lee el dashboard.
+- **Umbrales**: umbral de temperatura, vibración y corriente, y capacidad en m³/h, para toda la planta y por máquina. Una celda vacía usa el valor por defecto.
 
 ### API
 
-Rutas JSON que usa el dashboard. Todas piden sesión iniciada, y los `POST` además el token CSRF de la página en la cabecera `X-CSRFToken`. `serie` y `produccion` aceptan `formato=csv`.
+Rutas JSON que usa el dashboard. Todas piden sesión iniciada, y los `POST` además el token CSRF de la página en la cabecera `X-CSRFToken`. `serie` y `produccion` aceptan `formato=csv`. `resumen`, `produccion`, `alarmas` y `oee` aceptan `linea_id`, y `produccion`, `alarmas` y `oee` también `maquina_id`.
 
 | Ruta | Qué devuelve |
 |---|---|
@@ -107,6 +125,8 @@ Rutas JSON que usa el dashboard. Todas piden sesión iniciada, y los `POST` adem
 | `GET /api/planta/alarmas?abiertas=1&limite=10` | últimas alarmas, con quién las reconoció o cerró |
 | `POST /api/planta/alarmas/<id>/reconocer` | marca la alarma como vista; sigue abierta |
 | `POST /api/planta/alarmas/<id>/cerrar` | la marca como resuelta (acepta `{"nota": "..."}`) |
+| `GET /api/planta/oee?turnos=3` | OEE por turno de cada máquina y del total (hasta 21 turnos) |
+| `GET /api/planta/maquinas/<id>` | datos de una máquina, su última lectura y sus umbrales |
 | `GET /api/planta/eventos` | eventos en vivo (SSE): manda `cambio` cada vez que entran lecturas, producción o cambia una alarma |
 
 Las fechas van en UTC con `Z` al final; la página las muestra en tu hora local.
