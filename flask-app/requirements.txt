@@ -10,3 +10,5 @@ python-dotenv>=1.0,<2
 # MySQL / MariaDB sin compilar nada (cryptography: auth caching_sha2 de MySQL 8)
 PyMySQL>=1.1,<2
 cryptography>=42
+# Zonas horarias para los turnos del OEE (Windows y algunas imágenes no traen la base del sistema)
+tzdata>=2024.1

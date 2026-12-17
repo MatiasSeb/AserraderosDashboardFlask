@@ -150,3 +150,12 @@ body { background: var(--app-fondo); }
 
 .umbral-input { max-width: 7.5rem; }
 .fila-defecto { background: var(--app-fondo, #f6f4ef); }
+
+.tabla-oee td.oee { font-variant-numeric: tabular-nums; font-weight: 600; }
+.oee-bueno { color: var(--app-ok); }
+.oee-medio { color: #b7791f; }
+.oee-bajo { color: var(--app-falla); }
+.oee-sin { color: var(--app-texto-suave); font-weight: 400 !important; }
+.oee-planta td { background: var(--app-fondo, #f6f4ef); }
+.graficos-variables .grafico { height: 220px; }
+.kpi-valor.alto { color: var(--app-falla); }

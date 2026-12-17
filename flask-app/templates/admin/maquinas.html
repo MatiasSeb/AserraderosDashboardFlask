@@ -38,7 +38,7 @@
                 <tr class="fila-defecto">
                     <td><div class="fw-semibold">Por defecto</div><div class="small app-muted">toda la planta</div></td>
                     {% for clave, etiqueta, unidad in parametros %}
-                    <td>{{ celda(por_defecto, clave, defecto_codigo.get(clave, 'demostrada')) }}</td>
+                    <td>{{ celda(por_defecto, clave, ('%g' % defecto_codigo[clave]) if clave in defecto_codigo else 'demostrada') }}</td>
                     {% endfor %}
                 </tr>
                 {% for m in maquinas %}

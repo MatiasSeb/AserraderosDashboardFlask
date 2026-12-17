@@ -338,3 +338,37 @@ def test_pagina_muestra_selector_de_linea_si_hay_varias(admin_client, dos_lineas
 
 def test_pagina_sin_selector_con_una_linea(admin_client, planta):
     assert 'id="sel-linea"' not in admin_client.get("/plataforma").get_data(as_text=True)
+
+
+def test_detalle_de_maquina(admin_client, planta):
+    html = admin_client.get(f"/plataforma/maquina/{planta['sierra']}").get_data(as_text=True)
+    assert "Máquina 01" in html and "sierra huincha" in html
+    assert "maquina.js" in html and "comun.js" in html
+    assert 'data-grafico="velocidad_corte_m_min"' in html
+    assert admin_client.get("/plataforma/maquina/9999").status_code == 404
+
+
+def test_api_maquina(admin_client, planta):
+    datos = admin_client.get(f"/api/planta/maquinas/{planta['sierra']}").get_json()
+    assert datos["nombre"] == "Máquina 01" and datos["linea"] == "Línea A"
+    assert datos["ultima"]["rpm"] == 939
+    assert datos["umbrales"]["temperatura_c"] == 75.0
+    sin = admin_client.get(f"/api/planta/maquinas/{planta['quieta']}").get_json()
+    assert sin["ultima"] is None and sin["activa"] is False
+    assert admin_client.get("/api/planta/maquinas/9999").status_code == 404
+
+
+def test_detalle_requiere_login(client, planta):
+    assert client.get(f"/plataforma/maquina/{planta['sierra']}").status_code == 302
+    assert client.get(f"/api/planta/maquinas/{planta['sierra']}").status_code == 302
+
+
+def test_alarmas_traen_maquina_id(admin_client, planta):
+    (a,) = admin_client.get("/api/planta/alarmas").get_json()["alarmas"]
+    assert a["maquina_id"] == planta["cepillo"]
+
+
+def test_dashboard_enlaza_detalle_y_oee(admin_client, planta):
+    html = admin_client.get("/plataforma").get_data(as_text=True)
+    assert "/plataforma/maquina/0" in html and "/api/planta/oee" in html
+    assert "OEE por turno" in html

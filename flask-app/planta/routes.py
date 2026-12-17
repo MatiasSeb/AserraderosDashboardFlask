@@ -26,7 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from models.alarmaModels import CERRADA, RECONOCIDA
 from models.parametroModels import POR_DEFECTO
-from planta import queries
+from planta import oee, queries
 from routes.decorators import admin_required
 
 plataforma = Blueprint("plataforma", __name__)
@@ -61,6 +61,33 @@ def _id_opcional(nombre):
         return int(texto)
     except ValueError:
         abort(400)
+
+
+@plataforma.route("/plataforma/maquina/<int:maquina_id>")
+@login_required
+def maquina(maquina_id):
+    datos = queries.maquina(maquina_id)
+    if datos is None:
+        abort(404)
+    variables = [{"clave": k, "etiqueta": v["etiqueta"], "unidad": v["unidad"]} for k, v in queries.VARIABLES.items()]
+    return render_template(
+        "maquina.html",
+        maquina=datos,
+        variables=variables,
+        ventanas=VENTANAS_MIN,
+        csrf_token=generate_csrf(),
+    )
+
+
+@plataforma.route("/api/planta/maquinas/<int:maquina_id>")
+@login_required
+def api_maquina(maquina_id):
+    datos = queries.maquina(maquina_id)
+    if datos is None:
+        abort(404)
+    datos["ultima"] = queries._lectura_dict(queries.ultima_lectura(maquina_id))
+    datos["umbrales"] = queries.umbrales_de(maquina_id)
+    return jsonify(datos)
 
 
 @plataforma.route("/api/planta/resumen")
@@ -136,6 +163,13 @@ def api_produccion():
         ["hora_utc", "volumen_m3", "troncos"],
         ([h["t"], h["volumen_m3"], h["troncos"]] for h in datos["horas"]),
     )
+
+
+@plataforma.route("/api/planta/oee")
+@login_required
+def api_oee():
+    turnos = min(max(request.args.get("turnos", 3, type=int), 1), 21)
+    return jsonify(oee.oee(turnos, _id_opcional("linea_id"), _id_opcional("maquina_id")))
 
 
 @plataforma.route("/api/planta/alarmas")

@@ -76,6 +76,10 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <a class="btn btn-sm btn-outline-secondary" id="ver-detalle" href="#"
+                       title="Ver todas las variables, alarmas y OEE de esta máquina">
+                        Detalle <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                     <a class="btn btn-sm btn-outline-secondary" id="csv-serie" href="#" download
                        title="Descargar en CSV todas las lecturas de la ventana elegida">
                         <i class="bi bi-download" aria-hidden="true"></i> CSV
@@ -104,6 +108,21 @@
     <div class="row g-3" id="maquinas"></div>
 </section>
 
+<section class="app-card mb-4" aria-labelledby="titulo-oee">
+    <div class="app-card-header">
+        <h2 id="titulo-oee">OEE por turno</h2>
+        <span class="small app-muted" title="Disponibilidad × rendimiento × calidad. Pasa el mouse por una celda para ver el desglose.">
+            disponibilidad × rendimiento × calidad
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 tabla-oee">
+            <thead><tr id="oee-cabeza"><th>Máquina</th></tr></thead>
+            <tbody id="oee-cuerpo"><tr><td class="app-muted">Cargando…</td></tr></tbody>
+        </table>
+    </div>
+</section>
+
 <section class="app-card" aria-labelledby="titulo-produccion">
     <div class="app-card-header">
         <h2 id="titulo-produccion">Producción por hora (m³)</h2>
@@ -129,6 +148,8 @@
         "produccion": url_for('plataforma.api_produccion'),
         "alarmas": url_for('plataforma.api_alarmas'),
         "eventos": url_for('plataforma.api_eventos'),
+        "oee": url_for('plataforma.api_oee'),
+        "maquina": url_for('plataforma.maquina', maquina_id=0),
         "reconocer": url_for('plataforma.api_reconocer_alarma', alarma_id=0),
         "cerrar": url_for('plataforma.api_cerrar_alarma', alarma_id=0),
     },
@@ -136,6 +157,7 @@
     "intervalo_ms": 5000,
 } | tojson }}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
 <script src="{{ url_for('static', filename='js/plataforma.js') }}"></script>
 {% endif %}
 {% endblock %}

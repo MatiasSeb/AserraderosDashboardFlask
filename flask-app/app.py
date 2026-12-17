@@ -26,6 +26,8 @@ def create_app(test_config=None):
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
         AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") != "0",
         PLANTA_SSE_MAX=int(os.getenv("PLANTA_SSE_MAX", "4")),
+        PLANTA_ZONA_HORARIA=os.getenv("PLANTA_ZONA_HORARIA", "America/Santiago"),
+        PLANTA_TURNOS=os.getenv("PLANTA_TURNOS", "06:00,14:00,22:00"),
     )
     if test_config:
         app.config.update(test_config)

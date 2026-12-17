@@ -78,6 +78,13 @@ def ultimas_lecturas():
     return {lectura.maquina_id: lectura for lectura in filas}
 
 
+def ultima_lectura(maquina_id):
+    return _session().execute(
+        select(Lectura).where(Lectura.maquina_id == maquina_id)
+        .order_by(Lectura.registrado_en.desc(), Lectura.id.desc()).limit(1)
+    ).scalar_one_or_none()
+
+
 def spark(maquina_id, variable, puntos=SPARK_PUNTOS):
     columna = VARIABLES[variable]["columna"]
     filas = _session().execute(
@@ -87,6 +94,22 @@ def spark(maquina_id, variable, puntos=SPARK_PUNTOS):
         .limit(puntos)
     ).scalars()
     return list(reversed([round(v, 2) for v in filas]))
+
+
+def maquina(maquina_id):
+    fila = _session().execute(select(Maquina, Linea.nombre).join(Linea).where(Maquina.id == maquina_id)).first()
+    if fila is None:
+        return None
+    m, linea = fila
+    return {
+        "id": m.id,
+        "nombre": m.nombre,
+        "linea": linea,
+        "linea_id": m.linea_id,
+        "tipo": m.tipo.replace("_", " "),
+        "potencia_kw": m.potencia_kw,
+        "activa": m.activa,
+    }
 
 
 def lista_maquinas():
@@ -287,6 +310,7 @@ def _gestiones(ids):
 def _alarma_dict(alarma, maquina, gestion):
     return {
         "id": alarma.id,
+        "maquina_id": alarma.maquina_id,
         "maquina": maquina,
         "codigo": alarma.codigo,
         "severidad": alarma.severidad,
