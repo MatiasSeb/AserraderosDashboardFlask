@@ -7,7 +7,16 @@
         <h1 class="h3 mb-1">Planta en vivo</h1>
         <p class="app-muted mb-0" id="ultima-lectura">Cargando datos…</p>
     </div>
-    <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        {% if con_datos and lineas|length > 1 %}
+        <label class="visually-hidden" for="sel-linea">Línea</label>
+        <select class="form-select form-select-sm w-auto" id="sel-linea">
+            <option value="">Todas las líneas</option>
+            {% for l in lineas %}<option value="{{ l.id }}">{{ l.nombre }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+    </div>
 </div>
 
 {% if not con_datos %}
@@ -67,6 +76,10 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <a class="btn btn-sm btn-outline-secondary" id="ver-detalle" href="#"
+                       title="Ver todas las variables, alarmas y OEE de esta máquina">
+                        Detalle <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                     <a class="btn btn-sm btn-outline-secondary" id="csv-serie" href="#" download
                        title="Descargar en CSV todas las lecturas de la ventana elegida">
                         <i class="bi bi-download" aria-hidden="true"></i> CSV
@@ -95,10 +108,25 @@
     <div class="row g-3" id="maquinas"></div>
 </section>
 
+<section class="app-card mb-4" aria-labelledby="titulo-oee">
+    <div class="app-card-header">
+        <h2 id="titulo-oee">OEE por turno</h2>
+        <span class="small app-muted" title="Disponibilidad × rendimiento × calidad. Pasa el mouse por una celda para ver el desglose.">
+            disponibilidad × rendimiento × calidad
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 tabla-oee">
+            <thead><tr id="oee-cabeza"><th>Máquina</th></tr></thead>
+            <tbody id="oee-cuerpo"><tr><td class="app-muted">Cargando…</td></tr></tbody>
+        </table>
+    </div>
+</section>
+
 <section class="app-card" aria-labelledby="titulo-produccion">
     <div class="app-card-header">
         <h2 id="titulo-produccion">Producción por hora (m³)</h2>
-        <a class="btn btn-sm btn-outline-secondary" download
+        <a class="btn btn-sm btn-outline-secondary" download id="csv-produccion"
            href="{{ url_for('plataforma.api_produccion', horas=24, formato='csv') }}"
            title="Descargar en CSV la producción por hora de las últimas 24 h">
             <i class="bi bi-download" aria-hidden="true"></i> CSV
@@ -114,13 +142,14 @@
 {% block scripts %}
 {% if con_datos %}
 <script id="config-plataforma" type="application/json">{{ {
-    "umbrales": umbrales,
     "urls": {
         "resumen": url_for('plataforma.api_resumen'),
         "serie": url_for('plataforma.api_serie'),
         "produccion": url_for('plataforma.api_produccion'),
         "alarmas": url_for('plataforma.api_alarmas'),
         "eventos": url_for('plataforma.api_eventos'),
+        "oee": url_for('plataforma.api_oee'),
+        "maquina": url_for('plataforma.maquina', maquina_id=0),
         "reconocer": url_for('plataforma.api_reconocer_alarma', alarma_id=0),
         "cerrar": url_for('plataforma.api_cerrar_alarma', alarma_id=0),
     },
@@ -128,6 +157,7 @@
     "intervalo_ms": 5000,
 } | tojson }}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
 <script src="{{ url_for('static', filename='js/plataforma.js') }}"></script>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}{{ maquina.nombre }}{% endblock %}
+
+{% block content %}
+<nav aria-label="Ruta" class="mb-2">
+    <a class="link-secondary small" href="{{ url_for('plataforma.dashboard', linea=maquina.linea_id) }}">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> Planta en vivo
+    </a>
+</nav>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">{{ maquina.nombre }} <span class="estado ms-2" id="estado-maquina"></span></h1>
+        <p class="app-muted mb-0">
+            {{ maquina.linea }} · {{ maquina.tipo }} · {{ ('%g' % maquina.potencia_kw)|replace('.', ',') }} kW
+            {% if not maquina.activa %}· <span class="badge text-bg-light border">Fuera de servicio</span>{% endif %}
+            · <span id="ultima-lectura">Cargando…</span>
+        </p>
+    </div>
+    <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+</div>
+
+<div class="row g-3 mb-4" id="valores">
+    {% for v in variables %}
+    <div class="col-6 col-md-4 col-xl"><div class="app-card kpi">
+        <div class="kpi-label">{{ v.etiqueta }}</div>
+        <div class="kpi-valor" data-valor="{{ v.clave }}">–</div>
+        <div class="kpi-sub" data-umbral="{{ v.clave }}">&nbsp;</div>
+    </div></div>
+    {% endfor %}
+</div>
+
+<section class="app-card mb-4" aria-labelledby="titulo-variables">
+    <div class="app-card-header flex-wrap">
+        <h2 id="titulo-variables">Variables</h2>
+        <div>
+            <label class="visually-hidden" for="sel-ventana">Ventana</label>
+            <select class="form-select form-select-sm w-auto" id="sel-ventana">
+                {% for m in ventanas %}
+                <option value="{{ m }}" {% if m == 60 %}selected{% endif %}>
+                    {% if m < 60 %}{{ m }} min{% else %}{{ m // 60 }} h{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <div class="app-card-body">
+        <div class="row g-4 graficos-variables">
+            {% for v in variables %}
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <h3 class="h6 mb-0">{{ v.etiqueta }} ({{ v.unidad }})</h3>
+                    <a class="btn btn-sm btn-outline-secondary" data-csv="{{ v.clave }}" href="#" download>
+                        <i class="bi bi-download" aria-hidden="true"></i> CSV
+                    </a>
+                </div>
+                <div class="grafico"><canvas data-grafico="{{ v.clave }}" data-unidad="{{ v.unidad }}"
+                     data-etiqueta="{{ v.etiqueta }} ({{ v.unidad }})" role="img"
+                     aria-label="Tendencia de {{ v.etiqueta|lower }}"></canvas></div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-xl-7">
+        <section class="app-card h-100" aria-labelledby="titulo-oee">
+            <div class="app-card-header">
+                <h2 id="titulo-oee">OEE por turno</h2>
+                <span class="small app-muted" id="capacidad"></span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 tabla-oee">
+                    <thead><tr><th>Turno</th><th class="text-end">Disponib.</th><th class="text-end">Rendim.</th>
+                        <th class="text-end">Calidad</th><th class="text-end">OEE</th><th class="text-end">Volumen</th></tr></thead>
+                    <tbody id="oee-cuerpo"><tr><td colspan="6" class="app-muted">Cargando…</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    <div class="col-xl-5">
+        <section class="app-card h-100" aria-labelledby="titulo-alarmas">
+            <div class="app-card-header">
+                <h2 id="titulo-alarmas">Alarmas</h2>
+                <span class="small app-muted">abiertas primero, y las últimas cerradas</span>
+            </div>
+            <div class="app-card-body" id="lista-alarmas"><p class="app-muted mb-0">Cargando…</p></div>
+        </section>
+    </div>
+</div>
+
+<section class="app-card" aria-labelledby="titulo-produccion">
+    <div class="app-card-header">
+        <h2 id="titulo-produccion">Producción por hora (m³)</h2>
+        <a class="btn btn-sm btn-outline-secondary" download
+           href="{{ url_for('plataforma.api_produccion', horas=24, maquina_id=maquina.id, formato='csv') }}">
+            <i class="bi bi-download" aria-hidden="true"></i> CSV
+        </a>
+    </div>
+    <div class="app-card-body">
+        <div class="grafico"><canvas id="grafico-produccion" aria-label="Volumen producido por hora" role="img"></canvas></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script id="config-maquina" type="application/json">{{ {
+    "maquina_id": maquina.id,
+    "urls": {
+        "maquina": url_for('plataforma.api_maquina', maquina_id=maquina.id),
+        "serie": url_for('plataforma.api_serie'),
+        "produccion": url_for('plataforma.api_produccion'),
+        "alarmas": url_for('plataforma.api_alarmas'),
+        "oee": url_for('plataforma.api_oee'),
+        "eventos": url_for('plataforma.api_eventos'),
+        "reconocer": url_for('plataforma.api_reconocer_alarma', alarma_id=0),
+        "cerrar": url_for('plataforma.api_cerrar_alarma', alarma_id=0),
+    },
+    "csrf": csrf_token,
+    "intervalo_ms": 5000,
+} | tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/comun.js') }}"></script>
+<script src="{{ url_for('static', filename='js/maquina.js') }}"></script>
+{% endblock %}

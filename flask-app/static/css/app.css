@@ -147,3 +147,15 @@ body { background: var(--app-fondo); }
 .acceso:focus-visible { outline: 2px solid var(--app-madera); outline-offset: 2px; }
 .acceso i { font-size: 2rem; color: var(--app-madera); }
 @media (prefers-reduced-motion: reduce) { .acceso:hover { transform: none; } }
+
+.umbral-input { max-width: 7.5rem; }
+.fila-defecto { background: var(--app-fondo, #f6f4ef); }
+
+.tabla-oee td.oee { font-variant-numeric: tabular-nums; font-weight: 600; }
+.oee-bueno { color: var(--app-ok); }
+.oee-medio { color: #b7791f; }
+.oee-bajo { color: var(--app-falla); }
+.oee-sin { color: var(--app-texto-suave); font-weight: 400 !important; }
+.oee-planta td { background: var(--app-fondo, #f6f4ef); }
+.graficos-variables .grafico { height: 220px; }
+.kpi-valor.alto { color: var(--app-falla); }

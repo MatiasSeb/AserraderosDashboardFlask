@@ -15,6 +15,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Captura del dashboard en el README (`docs/img/plataforma.png`).
 - Reconocer y cerrar alarmas desde `/plataforma`; quién y cuándo queda en la tabla `gestion_alarmas` de la base de la app (nueva migración).
 - Descarga en CSV de la tendencia (todas las lecturas de la ventana) y de la producción por hora (`?formato=csv`).
+- Página de detalle por máquina (`/plataforma/maquina/<id>`): valores actuales, las 5 variables, OEE por turno, alarmas y producción.
+- Umbrales (temperatura, vibración, corriente) y capacidad editables para toda la planta y por máquina en **Umbrales** (solo admin); se guardan en `parametros_maquina` (nueva migración).
+- Filtro por línea en `/plataforma` y `linea_id` / `maquina_id` en la API.
+- OEE por máquina y turno (`/api/planta/oee`), en el dashboard y en el detalle. Turnos y zona horaria con `PLANTA_TURNOS` y `PLANTA_ZONA_HORARIA`.
 - Eventos en vivo (SSE) en `/api/planta/eventos`: la página se actualiza cuando llegan datos en vez de consultar cada 5 s, con tope de conexiones (`PLANTA_SSE_MAX`) y vuelta a la consulta cada 5 s si no hay cupo.
 
 ### Cambiado
