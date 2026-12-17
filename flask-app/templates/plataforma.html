@@ -7,7 +7,16 @@
         <h1 class="h3 mb-1">Planta en vivo</h1>
         <p class="app-muted mb-0" id="ultima-lectura">Cargando datos…</p>
     </div>
-    <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        {% if con_datos and lineas|length > 1 %}
+        <label class="visually-hidden" for="sel-linea">Línea</label>
+        <select class="form-select form-select-sm w-auto" id="sel-linea">
+            <option value="">Todas las líneas</option>
+            {% for l in lineas %}<option value="{{ l.id }}">{{ l.nombre }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <span class="en-vivo" id="en-vivo" role="status"><span class="punto"></span><span class="texto">Conectando</span></span>
+    </div>
 </div>
 
 {% if not con_datos %}
@@ -98,7 +107,7 @@
 <section class="app-card" aria-labelledby="titulo-produccion">
     <div class="app-card-header">
         <h2 id="titulo-produccion">Producción por hora (m³)</h2>
-        <a class="btn btn-sm btn-outline-secondary" download
+        <a class="btn btn-sm btn-outline-secondary" download id="csv-produccion"
            href="{{ url_for('plataforma.api_produccion', horas=24, formato='csv') }}"
            title="Descargar en CSV la producción por hora de las últimas 24 h">
             <i class="bi bi-download" aria-hidden="true"></i> CSV

@@ -142,12 +142,28 @@ def _lectura_dict(lectura):
     return datos
 
 
-def resumen():
+def _filtro_maquinas(query, linea_id=None, maquina_id=None, columna=None):
+    """Limita una consulta a una línea o a una máquina (columna = la maquina_id de la tabla)."""
+    if maquina_id is not None:
+        query = query.where(columna == maquina_id)
+    if linea_id is not None:
+        query = query.where(columna.in_(select(Maquina.id).where(Maquina.linea_id == linea_id)))
+    return query
+
+
+def lineas():
+    return [{"id": i, "nombre": n} for i, n in _session().execute(select(Linea.id, Linea.nombre).order_by(Linea.nombre))]
+
+
+def resumen(linea_id=None):
     s = _session()
     momento = ahora()
     desde = momento - timedelta(hours=24)
 
-    maquinas = s.execute(select(Maquina).join(Linea).order_by(Linea.nombre, Maquina.nombre)).scalars().all()
+    query = select(Maquina).join(Linea).order_by(Linea.nombre, Maquina.nombre)
+    if linea_id is not None:
+        query = query.where(Maquina.linea_id == linea_id)
+    maquinas = s.execute(query).scalars().all()
     ultimas = ultimas_lecturas()
     guardados = parametros_guardados()
 
@@ -170,10 +186,16 @@ def resumen():
 
     operando = sum(1 for m in lista if m["activa"] and m["ultima"] and m["ultima"]["estado"] == "operando")
     prod = s.execute(
-        select(func.coalesce(func.sum(Produccion.volumen_m3), 0), func.coalesce(func.sum(Produccion.troncos), 0),
-               func.avg(Produccion.rechazo_pct)).where(Produccion.registrado_en >= desde)
+        _filtro_maquinas(
+            select(func.coalesce(func.sum(Produccion.volumen_m3), 0), func.coalesce(func.sum(Produccion.troncos), 0),
+                   func.avg(Produccion.rechazo_pct)).where(Produccion.registrado_en >= desde),
+            linea_id, columna=Produccion.maquina_id,
+        )
     ).one()
-    abiertas = s.execute(select(func.count()).select_from(Alarma).where(Alarma.resuelta.is_(False))).scalar_one()
+    abiertas = s.execute(
+        _filtro_maquinas(select(func.count()).select_from(Alarma).where(Alarma.resuelta.is_(False)),
+                         linea_id, columna=Alarma.maquina_id)
+    ).scalar_one()
     ultima = s.execute(select(func.max(Lectura.registrado_en))).scalar_one()
 
     return {
@@ -217,8 +239,10 @@ def nombre_maquina(maquina_id):
     return _session().execute(select(Maquina.nombre).where(Maquina.id == maquina_id)).scalar_one_or_none()
 
 
-def produccion_por_hora(horas):
+def produccion_por_hora(horas, linea_id=None, maquina_id=None):
     s = _session()
+    # La ventana termina en el último registro de toda la planta, para que las
+    # horas calcen entre líneas y máquinas.
     fin = s.execute(select(func.max(Produccion.registrado_en))).scalar_one()
     if fin is None:
         return {"horas": []}
@@ -226,8 +250,11 @@ def produccion_por_hora(horas):
     desde = fin - timedelta(hours=horas)
     cubetas = OrderedDict(((desde + timedelta(hours=h)), {"volumen_m3": 0.0, "troncos": 0}) for h in range(horas))
     filas = s.execute(
-        select(Produccion.registrado_en, Produccion.volumen_m3, Produccion.troncos).where(
-            Produccion.registrado_en >= desde, Produccion.registrado_en < fin
+        _filtro_maquinas(
+            select(Produccion.registrado_en, Produccion.volumen_m3, Produccion.troncos).where(
+                Produccion.registrado_en >= desde, Produccion.registrado_en < fin
+            ),
+            linea_id, maquina_id, Produccion.maquina_id,
         )
     ).all()
     for t, volumen, troncos in filas:
@@ -271,8 +298,9 @@ def _alarma_dict(alarma, maquina, gestion):
     }
 
 
-def alarmas(solo_abiertas, limite):
+def alarmas(solo_abiertas, limite, linea_id=None, maquina_id=None):
     query = select(Alarma, Maquina.nombre).join(Maquina).order_by(Alarma.registrado_en.desc()).limit(limite)
+    query = _filtro_maquinas(query, linea_id, maquina_id, Alarma.maquina_id)
     if solo_abiertas:
         query = query.where(Alarma.resuelta.is_(False))
     filas = _session().execute(query).all()

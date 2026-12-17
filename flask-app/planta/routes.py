@@ -47,14 +47,26 @@ def dashboard():
         con_datos=con_datos,
         variables=variables,
         ventanas=VENTANAS_MIN,
+        lineas=queries.lineas() if con_datos else [],
         csrf_token=generate_csrf() if con_datos else None,
     )
+
+
+def _id_opcional(nombre):
+    """Un parámetro entero opcional; si viene y no es entero, 400."""
+    texto = request.args.get(nombre)
+    if texto in (None, ""):
+        return None
+    try:
+        return int(texto)
+    except ValueError:
+        abort(400)
 
 
 @plataforma.route("/api/planta/resumen")
 @login_required
 def api_resumen():
-    return jsonify(queries.resumen())
+    return jsonify(queries.resumen(_id_opcional("linea_id")))
 
 
 def _quiere_csv():
@@ -114,11 +126,13 @@ def api_serie():
 @login_required
 def api_produccion():
     horas = min(max(request.args.get("horas", 24, type=int), 1), 168)
-    datos = queries.produccion_por_hora(horas)
+    linea_id, maquina_id = _id_opcional("linea_id"), _id_opcional("maquina_id")
+    datos = queries.produccion_por_hora(horas, linea_id, maquina_id)
     if not _quiere_csv():
         return jsonify(datos)
+    sufijo = f"_maquina-{maquina_id}" if maquina_id is not None else f"_linea-{linea_id}" if linea_id is not None else ""
     return _csv(
-        f"produccion_{horas}h",
+        f"produccion{sufijo}_{horas}h",
         ["hora_utc", "volumen_m3", "troncos"],
         ([h["t"], h["volumen_m3"], h["troncos"]] for h in datos["horas"]),
     )
@@ -129,7 +143,7 @@ def api_produccion():
 def api_alarmas():
     abiertas = request.args.get("abiertas", "1") == "1"
     limite = min(max(request.args.get("limite", 10, type=int), 1), 100)
-    return jsonify({"alarmas": queries.alarmas(abiertas, limite)})
+    return jsonify({"alarmas": queries.alarmas(abiertas, limite, _id_opcional("linea_id"), _id_opcional("maquina_id"))})
 
 
 def _revisar_csrf():

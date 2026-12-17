@@ -31,6 +31,16 @@
     const selVentana = $("sel-ventana");
     const enVivo = $("en-vivo");
 
+    const selLinea = $("sel-linea");
+    // La línea elegida queda en la URL (?linea=ID) para que sobreviva al recargar.
+    let lineaElegida = new URLSearchParams(window.location.search).get("linea") || "";
+    if (selLinea) {
+        if (![...selLinea.options].some((o) => o.value === lineaElegida)) lineaElegida = "";
+        selLinea.value = lineaElegida;
+    } else {
+        lineaElegida = "";
+    }
+    const filtroLinea = () => (lineaElegida ? { linea_id: lineaElegida } : {});
     let maquinaElegida = null;
     let modo = "polling";
     let graficoSerie = null;
@@ -164,6 +174,8 @@
             op.value = m.id;
             return op;
         }));
+        // Si la máquina elegida quedó fuera del filtro de línea, se elige otra.
+        if (maquinaElegida !== null && !maquinas.some((m) => m.id === maquinaElegida)) maquinaElegida = null;
         if (maquinaElegida === null && maquinas.length) maquinaElegida = maquinas.find((m) => m.ultima)?.id ?? maquinas[0].id;
         selMaquina.value = String(maquinaElegida ?? actual);
     }
@@ -218,7 +230,9 @@
 
     // --- Producción --------------------------------------------------------
     async function actualizarProduccion() {
-        const datos = await pedir(config.urls.produccion, { horas: 24 });
+        const params = { horas: 24, ...filtroLinea() };
+        $("csv-produccion").href = `${config.urls.produccion}?${new URLSearchParams({ ...params, formato: "csv" })}`;
+        const datos = await pedir(config.urls.produccion, params);
         const etiquetas = datos.horas.map((h) => horaCorta.format(new Date(h.t)));
         const valores = datos.horas.map((h) => h.volumen_m3);
         if (!graficoProduccion) {
@@ -335,7 +349,7 @@
     }
 
     async function actualizarAlarmas() {
-        const datos = await pedir(config.urls.alarmas, { abiertas: 1, limite: 6 });
+        const datos = await pedir(config.urls.alarmas, { abiertas: 1, limite: 6, ...filtroLinea() });
         const cont = $("lista-alarmas");
         if (!datos.alarmas.length) {
             cont.replaceChildren(el("p", "app-muted mb-0", "No hay alarmas abiertas."));
@@ -356,7 +370,7 @@
         }
         ocupado = true;
         try {
-            const resumen = await pedir(config.urls.resumen);
+            const resumen = await pedir(config.urls.resumen, filtroLinea());
             pintarKpis(resumen);
             pintarMaquinas(resumen.maquinas);
             await Promise.all([actualizarSerie(), actualizarProduccion(), actualizarAlarmas()]);
@@ -411,6 +425,16 @@
     }
 
     selMaquina.addEventListener("change", () => elegirMaquina(selMaquina.value));
+    if (selLinea) {
+        selLinea.addEventListener("change", () => {
+            lineaElegida = selLinea.value;
+            const url = new URL(window.location.href);
+            if (lineaElegida) url.searchParams.set("linea", lineaElegida);
+            else url.searchParams.delete("linea");
+            history.replaceState(null, "", url);
+            ciclo();
+        });
+    }
     selVariable.addEventListener("change", actualizarSerie);
     selVentana.addEventListener("change", actualizarSerie);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) ciclo(); });

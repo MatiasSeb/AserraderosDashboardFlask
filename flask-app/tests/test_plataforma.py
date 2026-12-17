@@ -274,3 +274,67 @@ def test_eventos_devuelven_el_cupo(app, admin_client, planta):
     abierta.close()
     for _ in range(3):
         assert admin_client.get("/api/planta/eventos").status_code == 200
+
+
+@pytest.fixture
+def dos_lineas(app, planta):
+    """Agrega una Línea B con una máquina, producción y una alarma abierta."""
+    with app.app_context():
+        from planta.models import Linea, Produccion
+
+        linea_b = Linea(nombre="Línea B", area="elaboracion")
+        db.session.add(linea_b)
+        db.session.flush()
+        otra = Maquina(linea_id=linea_b.id, nombre="Máquina 09", tipo="despuntadora", potencia_kw=20, activa=True)
+        db.session.add(otra)
+        db.session.flush()
+        ahora = _ahora()
+        db.session.add(Lectura(maquina_id=otra.id, registrado_en=ahora, rpm=500, temperatura_c=30, vibracion_mm_s=1,
+                               corriente_a=10, velocidad_corte_m_min=20, estado="operando"))
+        db.session.add(Produccion(maquina_id=otra.id, registrado_en=ahora, troncos=4, volumen_m3=2.0, rechazo_pct=10))
+        db.session.add(Alarma(maquina_id=otra.id, registrado_en=ahora, codigo="AL-900", severidad="media",
+                              mensaje="Atasco", resuelta=False))
+        db.session.commit()
+        linea_a = db.session.execute(db.select(Maquina.linea_id).where(Maquina.id == planta["sierra"])).scalar_one()
+        return {**planta, "linea_a": linea_a, "linea_b": linea_b.id, "otra": otra.id}
+
+
+def test_filtro_por_linea(admin_client, dos_lineas):
+    todo = admin_client.get("/api/planta/resumen").get_json()
+    assert todo["kpis"]["maquinas_total"] == 4 and todo["kpis"]["alarmas_abiertas"] == 2
+
+    b = admin_client.get(f"/api/planta/resumen?linea_id={dos_lineas['linea_b']}").get_json()
+    assert [m["nombre"] for m in b["maquinas"]] == ["Máquina 09"]
+    assert b["kpis"]["maquinas_total"] == 1 and b["kpis"]["maquinas_operando"] == 1
+    assert b["kpis"]["volumen_24h_m3"] == 2.0 and b["kpis"]["alarmas_abiertas"] == 1
+
+    a = admin_client.get(f"/api/planta/resumen?linea_id={dos_lineas['linea_a']}").get_json()
+    assert a["kpis"]["maquinas_total"] == 3 and a["kpis"]["volumen_24h_m3"] == 15.0
+
+    prod_b = admin_client.get(f"/api/planta/produccion?linea_id={dos_lineas['linea_b']}").get_json()
+    assert sum(h["volumen_m3"] for h in prod_b["horas"]) == 2.0
+    alarmas_b = admin_client.get(f"/api/planta/alarmas?linea_id={dos_lineas['linea_b']}").get_json()["alarmas"]
+    assert [x["codigo"] for x in alarmas_b] == ["AL-900"]
+
+
+def test_filtro_por_maquina_en_produccion_y_alarmas(admin_client, dos_lineas):
+    prod = admin_client.get(f"/api/planta/produccion?maquina_id={dos_lineas['sierra']}").get_json()
+    assert sum(h["volumen_m3"] for h in prod["horas"]) == 15.0
+    alarmas = admin_client.get(f"/api/planta/alarmas?abiertas=0&maquina_id={dos_lineas['cepillo']}").get_json()
+    assert [x["codigo"] for x in alarmas["alarmas"]] == ["AL-001"]
+    csv = admin_client.get(f"/api/planta/produccion?maquina_id={dos_lineas['sierra']}&formato=csv")
+    assert f"produccion_maquina-{dos_lineas['sierra']}_24h.csv" in csv.headers["Content-Disposition"]
+
+
+def test_filtro_rechaza_ids_invalidos(admin_client, planta):
+    assert admin_client.get("/api/planta/resumen?linea_id=abc").status_code == 400
+    assert admin_client.get("/api/planta/alarmas?maquina_id=x").status_code == 400
+
+
+def test_pagina_muestra_selector_de_linea_si_hay_varias(admin_client, dos_lineas):
+    html = admin_client.get("/plataforma").get_data(as_text=True)
+    assert 'id="sel-linea"' in html and "Línea B" in html
+
+
+def test_pagina_sin_selector_con_una_linea(admin_client, planta):
+    assert 'id="sel-linea"' not in admin_client.get("/plataforma").get_data(as_text=True)
